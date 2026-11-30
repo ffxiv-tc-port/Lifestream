@@ -542,6 +542,24 @@ public partial class IPCProvider
         return Utils.GetPlotEntrance(territory, plot);
     }
 
+    /// <summary>找出名稱與 <paramref name="command"/> 完全相同（區分大小寫）且已啟用的自訂別名；找不到或主執行緒逾時回 null。</summary>
+    /// <remarks>走主執行緒閘門：別名清單由設定介面在主執行緒增刪，背景執行緒列舉會撞上集合變更。</remarks>
+    [EzIPC]
+    public CustomAlias FindCustomAliasByCommand(string command)
+        => IpcFrameworkGate.Get<CustomAlias>(nameof(FindCustomAliasByCommand), () => FindCustomAliasByCommandCore(command), null);
+
+    private CustomAlias FindCustomAliasByCommandCore(string command)
+    {
+        foreach(var x in C.CustomAliases)
+        {
+            if(x.Enabled && x.Alias == command)
+            {
+                return x;
+            }
+        }
+        return null;
+    }
+
     [EzIPC]
     public void EnqueuePropertyShortcut(TaskPropertyShortcut.PropertyType type, HouseEnterMode? mode)
         => IpcFrameworkGate.Run(nameof(EnqueuePropertyShortcut), () => EnqueuePropertyShortcutCore(type, mode));
