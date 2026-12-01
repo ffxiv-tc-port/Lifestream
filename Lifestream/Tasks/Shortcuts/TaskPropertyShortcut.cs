@@ -40,20 +40,13 @@ public static unsafe class TaskPropertyShortcut
             return;
         }
         if(!Player.Available) return;
-        var changedWorld = !useSameWorld && !Player.IsInHomeWorld;
-        long readyAt = 0;
         if(!useSameWorld)
         {
             if(!Player.IsInHomeWorld)
             {
                 P.TPAndChangeWorld(Player.HomeWorld, !Player.IsInHomeDC, null, true, null, false, false);
             }
-            P.TaskManager.Enqueue(() =>
-            {
-                if(!(Player.Interactable && Player.IsInHomeWorld && IsScreenReady())) return false;
-                readyAt = Environment.TickCount64;
-                return true;
-            }, "Wait until interactable/in home world/screen ready");
+            P.TaskManager.Enqueue(() => Player.Interactable && Player.IsInHomeWorld && IsScreenReady(), "Wait until interactable/in home world/screen ready");
         }
         P.TaskManager.Enqueue(() =>
         {
@@ -84,13 +77,6 @@ public static unsafe class TaskPropertyShortcut
                 {
                     ExecuteTpAndPathfind(GetFreeCompanyAetheryteID(), Utils.GetFCPathData(), mode, workshop);
                 }
-                else if(changedWorld)
-                {
-                    InsertRetryAfterWorldChange("FreeCompanyHouse", "公會房屋", FcGiveUpNotice, readyAt,
-                        () => GetFreeCompanyAetheryteID() != 0,
-                        () => ExecuteTpAndPathfind(GetFreeCompanyAetheryteID(), Utils.GetFCPathData(), mode, workshop),
-                        () => DuoLog.Error("Could not find free company house"));
-                }
                 else
                 {
                     DuoLog.Error("Could not find free company house");
@@ -115,13 +101,6 @@ public static unsafe class TaskPropertyShortcut
                 {
                     EnqueueGoToMyApartment(enterApartment);
                 }
-                else if(changedWorld)
-                {
-                    InsertRetryAfterWorldChange("Apartment", "公寓", ApartmentGiveUpNotice, readyAt,
-                        () => GetApartmentAetheryteID().ID != 0,
-                        () => EnqueueGoToMyApartment(enterApartment),
-                        () => DuoLog.Error("Could not find apartment"));
-                }
                 else
                 {
                     DuoLog.Error("Could not find apartment");
@@ -132,52 +111,6 @@ public static unsafe class TaskPropertyShortcut
                 EnqueueGoToInn(innIndex);
             }
         }, "ReturnToHomeTask");
-    }
-
-    private const int RetryWindowMs = 5000;
-    private const int RetryPollMs = 250;
-    private static readonly uint[] HouseAetheryteIds = [56, 57, 58, 96, 164, 59, 60, 61, 97, 165];
-    private const string FcGiveUpNotice = "Waited ?? seconds after returning to your home world, but your free company house is still not in the teleport list, so it was not travelled to automatically. Use the residential district menu of an aetheryte to go there manually.";
-    private const string ApartmentGiveUpNotice = "Waited ?? seconds after returning to your home world, but your apartment is still not in the teleport list, so it was not travelled to automatically. Use the residential district menu of an aetheryte to go there manually.";
-
-    // 剛換回原始世界時，傳送清單裡的房屋那幾筆可能還沒到（同一角色幾秒後就查得到）。
-    // 只在本次有換世界時才等；清單每次列舉都由 Dalamud 重建，所以重查就是刷新。
-    private static void InsertRetryAfterWorldChange(string tag, string zhName, string giveUpNotice, long readyAt, Func<bool> found, System.Action execute, System.Action giveUp)
-    {
-        var start = Environment.TickCount64;
-        var entries = DescribeHouseEntries(out var count);
-        PluginLog.Information($"[PropertyShortcut] {tag}: 換回原始世界後第一次查不到{zhName}；傳送清單 {count} 筆、房屋類傳送點 [{entries}]、離換世界完成 {(readyAt == 0 ? "?" : (start - readyAt).ToString())} ms；改為每 {RetryPollMs} ms 重查，最多 {RetryWindowMs} ms。");
-        var lastPoll = start;
-        P.TaskManager.Insert(() =>
-        {
-            var now = Environment.TickCount64;
-            if(now - lastPoll < RetryPollMs) return false;
-            lastPoll = now;
-            if(found())
-            {
-                PluginLog.Information($"[PropertyShortcut] {tag}: 重查找到{zhName}（等了 {now - start} ms），照常前往。");
-                execute();
-                return true;
-            }
-            if(now - start < RetryWindowMs) return false;
-            entries = DescribeHouseEntries(out count);
-            PluginLog.Information($"[PropertyShortcut] {tag}: 等了 {now - start} ms 仍查不到{zhName}；傳送清單 {count} 筆、房屋類傳送點 [{entries}]，放棄自動前往。");
-            giveUp();
-            ChatQueue.Orange($"[Lifestream] {giveUpNotice.Loc(RetryWindowMs / 1000)}");
-            return true;
-        }, $"Wait for {tag} after world change");
-    }
-
-    private static string DescribeHouseEntries(out int count)
-    {
-        count = 0;
-        var parts = new List<string>();
-        foreach(var x in Svc.AetheryteList)
-        {
-            count++;
-            if(x.AetheryteId.EqualsAny(HouseAetheryteIds)) parts.Add($"{x.AetheryteId}(apt={x.IsApartment},shared={x.IsSharedHouse},sub={x.SubIndex})");
-        }
-        return parts.Count == 0 ? "無" : string.Join("、", parts);
     }
 
     private static bool ExecuteByPropertyType(PropertyType type, HouseEnterMode? mode, int? innIndex, bool? enterApartment)
