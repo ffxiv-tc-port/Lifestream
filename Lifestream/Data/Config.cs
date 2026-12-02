@@ -248,4 +248,9 @@ public class Config : IEzConfig
     /// </para>
     /// </remarks>
     public HashSet<uint> UnavailableWorlds = [4034];
+
+    /// <summary>
+    /// 設定「一般」分頁裡目前展開的區段，存英文原名（切換語言不會重置）；空集合＝全部收起、只顯示區段名。
+    /// </summary>
+    public HashSet<string> ExpandedSettingsSections = [];
 }

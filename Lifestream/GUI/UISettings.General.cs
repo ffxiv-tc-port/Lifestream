@@ -19,8 +19,9 @@ internal static unsafe partial class UISettings
 {
     private static void DrawGeneral()
     {
+        var sections = new SectionCollapseState(C.ExpandedSettingsSections);
         new NuiBuilder()
-        .Section("Teleport Configuration".Loc())
+        .CollapsibleSection(sections, "Teleport Configuration")
         .Widget(() =>
         {
             ImGui.SetNextItemWidth(200f.Scale());
@@ -66,7 +67,7 @@ internal static unsafe partial class UISettings
             ImGuiEx.PluginAvailabilityIndicator([new("NotificationMaster")]);
         })
 
-        .Section("Shortcuts".Loc())
+        .CollapsibleSection(sections, "Shortcuts")
         .Widget(() =>
         {
             ImGui.SetNextItemWidth(200f.Scale());
@@ -135,14 +136,14 @@ internal static unsafe partial class UISettings
             ImGui.Separator();
         })
 
-        .Section("Map Integration".Loc())
+        .CollapsibleSection(sections, "Map Integration")
         .Widget(() =>
         {
             ImGui.Checkbox("Click Aethernet Shard on map for quick teleport".Loc(), ref C.UseMapTeleport);
             ImGui.Checkbox("Only process when next to aetheryte in the same map".Loc(), ref C.DisableMapClickOtherTerritory);
         })
 
-        .Section("Command completion".Loc())
+        .CollapsibleSection(sections, "Command completion")
         .Widget(() =>
         {
             ImGuiEx.Text("Suggest autocompletion when typing Lifestream commands in chat".Loc());
@@ -156,7 +157,7 @@ internal static unsafe partial class UISettings
             ImGui.Unindent();
         })
 
-        .Section("Cross-Datacenter".Loc())
+        .CollapsibleSection(sections, "Cross-Datacenter")
         .Widget(() =>
         {
             ImGui.Checkbox("Allow travelling to another data center".Loc(), ref C.AllowDcTransfer);
@@ -174,7 +175,7 @@ internal static unsafe partial class UISettings
             ImGui.Unindent();
         })
 
-        .Section("Unavailable worlds".Loc())
+        .CollapsibleSection(sections, "Unavailable worlds")
         .Widget(() =>
         {
             ImGuiEx.TextWrapped("Worlds listed here are never offered as a travel destination.".Loc());
@@ -219,7 +220,7 @@ internal static unsafe partial class UISettings
             }
         })
 
-        .Section("Address Book".Loc())
+        .CollapsibleSection(sections, "Address Book")
         .Widget(() =>
         {
             ImGui.Checkbox("Disable pathing to a plot".Loc(), ref C.AddressNoPathing);
@@ -228,7 +229,7 @@ internal static unsafe partial class UISettings
             ImGuiEx.HelpMarker("You will be left at an entry confirmation dialogue".Loc());
         })
 
-        .Section("Movement".Loc())
+        .CollapsibleSection(sections, "Movement")
         .Checkbox("Use Mount when auto-moving".Loc(), () => ref C.UseMount)
         .Widget(() =>
         {
@@ -287,7 +288,7 @@ internal static unsafe partial class UISettings
             ImGuiEx.HelpMarker("Only for the last stretch of a trip you started yourself, when nothing is left but walking to the destination. Hold a movement key or the stick for about half a second and Lifestream stops walking and ends the trip, the same as right-clicking the progress bar. Short taps to adjust direction do not count. Loading screens, teleport menus, walks with further steps after them and trips started by other plugins are not affected.".Loc());
         })
 
-        .Section("Arrival Announcement".Loc())
+        .CollapsibleSection(sections, "Arrival Announcement")
         .Widget(() =>
         {
             // 單向通知，對方沒安裝時整條路徑都是 no-op(見 IPC/TataruPraiseIPC.cs)。
@@ -298,11 +299,11 @@ internal static unsafe partial class UISettings
             ImGuiEx.HelpMarker("When a /li teleport or navigation chain runs all the way through and you have actually arrived, Lifestream asks TataruPraise to say one short line. It stays quiet when the chain is aborted or times out, and when auto-movement fails to reach the destination. Without TataruPraise installed this does nothing.".Loc());
         })
 
-        .Section("Character Select Menu".Loc())
+        .CollapsibleSection(sections, "Character Select Menu")
         .Checkbox("Enable Data center and World visit from Character Select Menu".Loc(), () => ref C.AllowDCTravelFromCharaSelect)
         .Checkbox("Use world visit instead of DC visit to travel to same world on guest DC".Loc(), () => ref C.UseGuestWorldTravel)
 
-        .Section("Wotsit Integration".Loc())
+        .CollapsibleSection(sections, "Wotsit Integration")
         .Widget(() =>
         {
             var anyChanged = ImGui.Checkbox("Enable Wotsit Integration for teleporting to Aethernet destinations".Loc(), ref C.WotsitIntegrationEnabled);
@@ -370,6 +371,6 @@ internal static unsafe partial class UISettings
             }
         })
 
-        .Draw();
+        .Draw(sections);
     }
 }
