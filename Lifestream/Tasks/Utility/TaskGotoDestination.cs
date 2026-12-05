@@ -155,12 +155,7 @@ public static unsafe partial class TaskGotoDestination
             TaskAethernetRoute.Enqueue(root, shard);
             // 乙太網移動也會過一次讀取畫面。等不到就繼續往下走(退回「從目前位置走過去」),
             // 不要讓整條佇列中斷。
-            // ⚠️ 路線若決定「用走的」(RouteUsesAethernet=false)就根本不會有讀取畫面,直接放行,
-            // 否則這裡會空轉滿 15 秒。
-            P.TaskManager.Enqueue(
-                () => !TaskAethernetRoute.RouteUsesAethernet || Svc.Condition[ConditionFlag.BetweenAreas] || Svc.Condition[ConditionFlag.BetweenAreas51],
-                "GotoWaitAethernetTransition", new(timeLimitMS: 15000, abortOnTimeout: false));
-            P.TaskManager.Enqueue(Utils.WaitForScreen);
+            TaskAethernetRoute.EnqueueWaitTransition("GotoWaitAethernetTransition");
         }
         else if(hasGatewayRoute)
         {

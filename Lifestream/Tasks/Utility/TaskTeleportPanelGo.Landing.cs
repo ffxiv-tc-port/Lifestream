@@ -134,12 +134,7 @@ public static unsafe partial class TaskTeleportPanelGo
         // (TeleportPanelLanding)裡呼叫的，此刻佇列後面什麼都沒有，走路那段也是接在這些之後才排進去。
         // (TaskAethernetRoute 內部自己會用 InsertMulti 把實際步驟插到這幾步前面，那是它的職責。)
         TaskAethernetRoute.Enqueue(root, best);
-        // ⚠️ 路線若決定「用走的」(RouteUsesAethernet=false)就根本不會有讀取畫面，直接放行，
-        // 否則這裡會空轉滿 15 秒才往下走。與本檔上面那條城內乙太之光路線同一個判斷。
-        P.TaskManager.Enqueue(
-            () => !TaskAethernetRoute.RouteUsesAethernet || Svc.Condition[ConditionFlag.BetweenAreas] || Svc.Condition[ConditionFlag.BetweenAreas51],
-            "TeleportPanelLandingRelayWaitTransition", new(timeLimitMS: 15000, abortOnTimeout: false));
-        P.TaskManager.Enqueue(Utils.WaitForScreen);
+        TaskAethernetRoute.EnqueueWaitTransition("TeleportPanelLandingRelayWaitTransition");
         // 🔴 這一步刻意 abortOnTimeout:false。中繼是最佳化，不是必要條件：不管乙太之光那一段
         // 有沒有真的成功(選單沒開、被打斷、逾時)，人都還在同一個區域裡，接下來照樣走得到落點 ——
         // 逾時即中止會把走路那段一起清掉。

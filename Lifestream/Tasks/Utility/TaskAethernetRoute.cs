@@ -52,6 +52,18 @@ internal static class TaskAethernetRoute
     internal static void ExpectNoAethernetTransition() => RouteUsesAethernet = false;
 
     /// <summary>
+    /// 接在乙太網路線之後:等讀取畫面開始(<see cref="RouteUsesAethernet"/>=false 時直接放行,否則會空轉滿 15 秒),再等畫面就緒。
+    /// 逾時不中止:等不到就照樣往下走。
+    /// </summary>
+    internal static void EnqueueWaitTransition(string taskName)
+    {
+        P.TaskManager.Enqueue(
+            () => !RouteUsesAethernet || Svc.Condition[ConditionFlag.BetweenAreas] || Svc.Condition[ConditionFlag.BetweenAreas51],
+            taskName, new(timeLimitMS: 15000, abortOnTimeout: false));
+        P.TaskManager.Enqueue(Utils.WaitForScreen);
+    }
+
+    /// <summary>
     /// 排入「前往 <paramref name="shard"/>」的完整流程。</summary>
     /// <remarks>決策順序(每一層失敗都往下一層退):<list type="number">
     /// <item>L2(預設關):目的地同區且比 <see cref="Data.Config.SkipAethernetIfCloserThan"/> 近 → 直接走過去。</item>
