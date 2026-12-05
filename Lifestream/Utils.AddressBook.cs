@@ -15,58 +15,17 @@ internal static unsafe partial class Utils
     public static bool TryParseAddressBookEntry(string s, out AddressBookEntry entry, bool retry = false)
     {
         entry = null;
+        var worlds = AddressBookWorldAlternation();
+        var cities = AddressBookRules.CityAlternation(LocalizedResidentialNames().Select(x => x.Name));
+        foreach(var pattern in AddressBookRules.Patterns)
         {
-            var regex = ReplaceAddressBookRegex(@"(%worlds)%delimiter(%city)%delimiter(W|ward)%shortDelimiter%numeric%delimiter(P|plot)%shortDelimiter%numeric");
+            var regex = AddressBookRules.Expand(pattern.Template, worlds, cities);
             PluginLog.Debug($"Testing vs: {regex}");
             var result = Regex.Match(s, regex, RegexOptions.IgnoreCase);
             if(result.Success)
             {
                 PluginLog.Debug($"→Success: {result.Groups.Values.Select(x => x.Value).Skip(1).Print()}");
-                entry = BuildAddressBookEntry(result.Groups[1].Value, result.Groups[2].Value, result.Groups[4].Value, result.Groups[6].Value, false, false);
-                if(entry != null) return true;
-            }
-        }
-        {
-            var regex = ReplaceAddressBookRegex(@"(%worlds)%delimiter(%city)%delimiter(W|ward)%shortDelimiter%numeric%optDelimiter(s|sub|subdivision)%delimiter(A|apartment)%shortDelimiter%numeric");
-            PluginLog.Debug($"Testing vs: {regex}");
-            var result = Regex.Match(s, regex, RegexOptions.IgnoreCase);
-            if(result.Success)
-            {
-                PluginLog.Debug($"→Success: {result.Groups.Values.Select(x => x.Value).Skip(1).Print()}");
-                entry = BuildAddressBookEntry(result.Groups[1].Value, result.Groups[2].Value, result.Groups[4].Value, result.Groups[7].Value, true, true);
-                if(entry != null) return true;
-            }
-        }
-        {
-            var regex = ReplaceAddressBookRegex(@"(%worlds)%delimiter(%city)%delimiter(W|ward)%shortDelimiter%numeric%delimiter(A|apartment)%shortDelimiter%numeric%optDelimiter(s|sub|subdivision)");
-            PluginLog.Debug($"Testing vs: {regex}");
-            var result = Regex.Match(s, regex, RegexOptions.IgnoreCase);
-            if(result.Success)
-            {
-                PluginLog.Debug($"→Success: {result.Groups.Values.Select(x => x.Value).Skip(1).Print()}");
-                entry = BuildAddressBookEntry(result.Groups[1].Value, result.Groups[2].Value, result.Groups[4].Value, result.Groups[6].Value, true, true);
-                if(entry != null) return true;
-            }
-        }
-        {
-            var regex = ReplaceAddressBookRegex(@"(%worlds)%delimiter(%city)%delimiter(W|ward)%shortDelimiter%numeric%delimiter(A|apartment)%shortDelimiter%numeric");
-            PluginLog.Debug($"Testing vs: {regex}");
-            var result = Regex.Match(s, regex, RegexOptions.IgnoreCase);
-            if(result.Success)
-            {
-                PluginLog.Debug($"→Success: {result.Groups.Values.Select(x => x.Value).Skip(1).Print()}");
-                entry = BuildAddressBookEntry(result.Groups[1].Value, result.Groups[2].Value, result.Groups[4].Value, result.Groups[6].Value, true, false);
-                if(entry != null) return true;
-            }
-        }
-        {
-            var regex = ReplaceAddressBookRegex(@"(%worlds)%delimiter(%city)%delimiter(W|ward|)%shortDelimiter%numeric%delimiter(P|plot|)%shortDelimiter%numeric");
-            PluginLog.Debug($"Testing vs: {regex}");
-            var result = Regex.Match(s, regex, RegexOptions.IgnoreCase);
-            if(result.Success)
-            {
-                PluginLog.Debug($"→Success: {result.Groups.Values.Select(x => x.Value).Skip(1).Print()}");
-                entry = BuildAddressBookEntry(result.Groups[1].Value, result.Groups[2].Value, result.Groups[4].Value, result.Groups[6].Value, false, false);
+                entry = BuildAddressBookEntry(result.Groups[1].Value, result.Groups[2].Value, result.Groups[pattern.WardGroup].Value, result.Groups[pattern.NumberGroup].Value, pattern.IsApartment, pattern.IsSubdivision);
                 if(entry != null) return true;
             }
         }
@@ -81,15 +40,20 @@ internal static unsafe partial class Utils
     }
 
     public static string ReplaceAddressBookRegex(string str)
+        => AddressBookRules.Expand(str, AddressBookWorldAlternation(), AddressBookRules.CityAlternation(LocalizedResidentialNames().Select(x => x.Name)));
+
+    private static string AddressBookWorldAlternation() => PublicWorlds.Get().Select(x => x.Name.ToString()).Join("|") + "|[a-z]{3,30}";
+
+    /// <summary>
+    /// 住宅區在目前用戶端語言的地名（PlaceName）。每次現讀：本檔的 static 初始式先於 Utils.cs 執行，不可在初始式讀那邊的對照表。
+    /// </summary>
+    private static IEnumerable<(ResidentialAetheryteKind Kind, string Name)> LocalizedResidentialNames()
     {
-        var cities = "goblet|the goblet|lavender beds|the lavender beds|lavender|lb|empy|empyreum|shiro|shirogane|mist";
-        var worlds = PublicWorlds.Get().Select(x => x.Name.ToString()).Join("|") + "|[a-z]{3,30}";
-        return str.Replace("%worlds", worlds)
-            .Replace("%delimiter", @"[\s\.\,\-\(\)\t]{1,10}")
-            .Replace("%optDelimiter", @"[\s\.\,\-\(\)\t]{0,10}")
-            .Replace("%city", cities)
-            .Replace("%shortDelimiter", @"[\s\.\-\t]{0,3}")
-            .Replace("%numeric", "([0-9]{1,2})");
+        foreach(var kind in Enum.GetValues<ResidentialAetheryteKind>())
+        {
+            var name = kind.GetName();
+            if(!string.IsNullOrWhiteSpace(name)) yield return (kind, name);
+        }
     }
 
     public static AddressBookEntry BuildAddressBookEntry(string worldStr, string cityStr, string wardNum, string plotApartmentNum, bool isApartment, bool isSubdivision, string name = null)
@@ -128,29 +92,7 @@ internal static unsafe partial class Utils
     }
 
     public static ResidentialAetheryteKind? ParseResidentialAetheryteKind(string s)
-    {
-        if(s.ContainsAny(StringComparison.OrdinalIgnoreCase, "mist"))
-        {
-            return ResidentialAetheryteKind.Limsa;
-        }
-        if(s.ContainsAny(StringComparison.OrdinalIgnoreCase, "goblet"))
-        {
-            return ResidentialAetheryteKind.Uldah;
-        }
-        if(s.ContainsAny(StringComparison.OrdinalIgnoreCase, "empy"))
-        {
-            return ResidentialAetheryteKind.Foundation;
-        }
-        if(s.ContainsAny(StringComparison.OrdinalIgnoreCase, "shiro"))
-        {
-            return ResidentialAetheryteKind.Kugane;
-        }
-        if(s.ContainsAny(StringComparison.OrdinalIgnoreCase, "lavender", "beds", "lb"))
-        {
-            return ResidentialAetheryteKind.Gridania;
-        }
-        return null;
-    }
+        => AddressBookRules.ParseCity(s, LocalizedResidentialNames());
 
     public static bool IsHere(this AddressBookEntry entry)
     {
