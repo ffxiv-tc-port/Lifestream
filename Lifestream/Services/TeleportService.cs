@@ -10,9 +10,13 @@ public unsafe class TeleportService
     private TeleportService() { }
 
     private readonly TeleportRefusalWatch refusal = new();
+    private readonly TeleportStartWatch startWatch = new();
 
-    /// <remarks><c>abortChainWhenRefused</c>＝false：被拒時不計入「中止任務鏈」的計時（IPC 呼叫端自己管重試）。</remarks>
-    public bool TeleportToAetheryte(uint id, uint sub = 0, bool wait = false, bool abortChainWhenRefused = true)
+    /// <remarks>
+    /// <c>abortChainWhenRefused</c>＝false：被拒時不計入「中止任務鏈」的計時，送出後也不看有沒有開始（IPC 呼叫端自己管重試）。
+    /// <c>watchStart</c>＝false：呼叫端自己每隔幾秒重送，不要再由這裡重送。
+    /// </remarks>
+    public bool TeleportToAetheryte(uint id, uint sub = 0, bool wait = false, bool abortChainWhenRefused = true, bool watchStart = true)
     {
         if(!CanTeleport(out var err, out var status))
         {
@@ -40,6 +44,10 @@ public unsafe class TeleportService
                 var accepted = Telepo.Instance()->Teleport(id, (byte)sub);
                 TravelDiag.Record($"送出傳送：{TravelDiag.AetheryteName(id)}({id})、sub {sub}");
                 PluginLog.Information($"[Teleport] 送出傳送：乙太之光 {TravelDiag.AetheryteName(id)}({id})、sub {sub}，遊戲回傳 {accepted}。");
+                if(watchStart && abortChainWhenRefused && Svc.Framework.IsInFrameworkUpdateThread && P.TaskManager.IsBusy)
+                {
+                    startWatch.Arm(id, sub, Environment.TickCount64);
+                }
                 if(wait)
                 {
                     P.TaskManager.InsertMulti(
@@ -64,6 +72,7 @@ public unsafe class TeleportService
     /// </summary>
     internal void Tick()
     {
+        if(startWatch.Armed) TickStartWatch();
         if(!refusal.Armed) return;
         var busy = P.TaskManager.IsBusy;
         var status = 0u;
@@ -78,6 +87,53 @@ public unsafe class TeleportService
         Movement.TravelStop.StopAll("傳送被遊戲拒絕", disarmShutdown: false);
         ChatQueue.Red($"[Lifestream] {"Teleport refused by the game: ?? Stopped the remaining steps.".Loc(gameText)}");
     }
+
+    /// <summary>任務鏈裡送出的傳送，一段時間內沒看到詠唱或轉場就重送一次；再不行就中止任務鏈並在聊天欄說明。</summary>
+    private void TickStartWatch()
+    {
+        var busy = P.TaskManager.IsBusy;
+        var started = busy && TeleportLooksStarted();
+        string err = null;
+        var status = 0u;
+        var canTeleport = busy && !started && CanTeleport(out err, out status);
+        var now = Environment.TickCount64;
+        var verdict = startWatch.Observe(started, busy, canTeleport, now, out var elapsedMs);
+        if(verdict == TeleportStartWatch.Verdict.None) return;
+        var id = startWatch.AetheryteId;
+        var sub = startWatch.SubIndex;
+        var seconds = $"{elapsedMs / 1000.0:F1}";
+        if(verdict == TeleportStartWatch.Verdict.Resend)
+        {
+            IPC.GilDeltaIPC.HintTeleportFee(id, sub);
+            var accepted = Telepo.Instance()->Teleport(id, (byte)sub);
+            startWatch.MarkResent(now);
+            TravelDiag.Record($"重送傳送：{TravelDiag.AetheryteName(id)}({id})、sub {sub}");
+            PluginLog.Information($"[Teleport] 送出後 {seconds} 秒沒開始詠唱或轉場，重送一次：乙太之光 {TravelDiag.AetheryteName(id)}({id})、sub {sub}，遊戲回傳 {accepted}。");
+            return;
+        }
+        startWatch.Clear();
+        string chat;
+        if(verdict == TeleportStartWatch.Verdict.AbortAfterResend)
+        {
+            PluginLog.Information($"[Teleport] 重送後 {seconds} 秒仍沒開始詠唱或轉場（乙太之光 {TravelDiag.AetheryteName(id)}({id})、sub {sub}），中止任務鏈。");
+            chat = "Teleport did not start (no casting or loading screen) ?? seconds after it was sent again. Stopped the remaining steps.".Loc(seconds);
+        }
+        else
+        {
+            var reason = status != 0 ? Svc.Data.GetExcelSheet<LogMessage>().GetRowOrDefault(status)?.Text.ExtractText() : null;
+            if(string.IsNullOrWhiteSpace(reason)) reason = status != 0 ? "Game status code ??.".Loc(status) : "The character cannot act right now.".Loc();
+            PluginLog.Information($"[Teleport] 送出後 {seconds} 秒沒開始詠唱或轉場，也一直無法重送（{err}；狀態 {status}），中止任務鏈（乙太之光 {TravelDiag.AetheryteName(id)}({id})、sub {sub}）。");
+            chat = "Teleport did not start ?? seconds after it was sent, and it cannot be sent again: ?? Stopped the remaining steps.".Loc(seconds, reason);
+        }
+        TravelDiag.LogAbort("傳送送出後沒有開始");
+        Movement.TravelStop.StopAll("傳送送出後沒有開始", disarmShutdown: false);
+        ChatQueue.Red($"[Lifestream] {chat}");
+    }
+
+    /// <summary>詠唱中、轉場中或畫面未就緒，任一成立就算傳送已經開始。</summary>
+    private static bool TeleportLooksStarted()
+        => Svc.Condition[ConditionFlag.Casting] || Svc.Condition[ConditionFlag.BetweenAreas] || Svc.Condition[ConditionFlag.BetweenAreas51]
+        || !IsScreenReady() || (Player.Available && Player.Object.IsCasting);
 
     public static bool CanTeleport(out string error) => CanTeleport(out error, out _);
 

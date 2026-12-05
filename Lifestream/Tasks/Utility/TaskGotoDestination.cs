@@ -223,7 +223,7 @@ public static unsafe partial class TaskGotoDestination
         }
         if(EzThrottler.Throttle("GotoTeleport", 5000))
         {
-            if(S.TeleportService.TeleportToAetheryte(id)) wait.Sent++;
+            if(S.TeleportService.TeleportToAetheryte(id, watchStart: false)) wait.Sent++;
             // 送出之後重新記一次「詠唱中」，被打斷又重送時才看得出來。
             wait.State = "";
         }

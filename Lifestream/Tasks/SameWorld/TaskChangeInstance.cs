@@ -70,7 +70,7 @@ public static unsafe class TaskChangeInstance
         if(target == 0) throw new InvalidOperationException("No unlocked aetheryte found in this zone");
         if(EzThrottler.Throttle("InstanceTpToAetheryte", 5000))
         {
-            S.TeleportService.TeleportToAetheryte(target);
+            S.TeleportService.TeleportToAetheryte(target, watchStart: false);
         }
         return false;
     }
