@@ -212,7 +212,7 @@ internal static class TaskAetheryteAethernetTeleport
     {
         var now = Environment.TickCount64;
         if(since == 0) since = now;
-        var settled = !Svc.Condition[ConditionFlag.BetweenAreas] && !Svc.Condition[ConditionFlag.BetweenAreas51] && IsScreenReady() && Player.Interactable;
+        var settled = Shortcuts.TaskCosmicShortcut.TransitionSettled();
         switch(Shortcuts.CosmicRouteRules.ClassifyArrival(SinusArdorumTerritoryId, P.Territory, settled, now - since, SinusArdorumSettleMs))
         {
             case Shortcuts.CosmicRouteRules.Arrival.Arrived:

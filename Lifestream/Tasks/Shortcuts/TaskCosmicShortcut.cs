@@ -257,7 +257,7 @@ public static unsafe class TaskCosmicShortcut
         if(Result == Outcome.UserTookOver) return TransitionSettled();
         if(UserChoseDestination("Aetheryte menu", MenuStageTerritory)) return false;
         if(!Player.Available) return false;
-        if(!TryGetAddonByName<AddonSelectString>("SelectString", out var addon) || !IsAddonReady(&addon->AtkUnitBase))
+        if(!TryGetReadySelectString(out var addon))
         {
             MenuMismatchSince = 0;
             if(EzThrottler.Throttle("CosmicMenuWaitLog", 5000)) PluginLog.Information("[Cosmic] Waiting for the aetheryte menu to open.");
@@ -547,7 +547,7 @@ public static unsafe class TaskCosmicShortcut
             else
             {
                 Result = Outcome.HandedOver;
-                ChatQueue.Orange($"[Lifestream] {"Could not reach ??. Please continue manually.".Loc(Target.PlanetName)}");
+                NotifyCouldNotReach();
             }
             return;
         }
@@ -597,7 +597,7 @@ public static unsafe class TaskCosmicShortcut
     /// <returns>擋住退路出發的原因;null＝可以出發。</returns>
     private static string DescribeBlocker()
     {
-        if(TryGetAddonByName<AddonSelectString>("SelectString", out var menu) && IsAddonReady(&menu->AtkUnitBase))
+        if(TryGetReadySelectString(out var menu))
         {
             if((nint)menu == MenuToClose) CloseLeftoverSelectString();
             return "a menu is open";
@@ -658,7 +658,7 @@ public static unsafe class TaskCosmicShortcut
         {
             Result = Outcome.HandedOver;
             PluginLog.Information($"[Cosmic] Entrance-object route: not in territory {TaskAetheryteAethernetTeleport.SinusArdorumRootAetheryteTerritoryId} after the teleport (currently {P.Territory}); stopping here.");
-            ChatQueue.Orange($"[Lifestream] {"Could not reach ??. Please continue manually.".Loc(Target.PlanetName)}");
+            NotifyCouldNotReach();
             return true;
         }
         var alias = StaticAlias.CosmicExploration;
@@ -703,7 +703,7 @@ public static unsafe class TaskCosmicShortcut
         {
             Result = Outcome.HandedOver;
             PluginLog.Information($"[Cosmic] Entrance-object route: after the built-in ride (movement failed={walkFailed}) there is no targetable entrance object {EntranceObjectId} nearby at {Player.Position:F1} in territory {P.Territory}; stopping here.");
-            ChatQueue.Orange($"[Lifestream] {"Could not reach ??. Please continue manually.".Loc(Target.PlanetName)}");
+            NotifyCouldNotReach();
             return true;
         }
         if(verdict == CosmicRouteRules.EntranceReach.Interact)
@@ -824,8 +824,8 @@ public static unsafe class TaskCosmicShortcut
         return true;
     }
 
-    /// <summary>使用者自己選了之後,等轉場結束再交棒,讓後面的到達判定看到真正的區域。</summary>
-    private static bool? TransitionSettled()
+    /// <summary>轉場結束、畫面就緒、角色能動。使用者自己選了之後等到這裡再交棒,讓後面的到達判定看到真正的區域。</summary>
+    internal static bool TransitionSettled()
         => !Svc.Condition[ConditionFlag.BetweenAreas] && !Svc.Condition[ConditionFlag.BetweenAreas51] && IsScreenReady() && Player.Interactable;
 
     /// <summary>入口物件的選單:渴望灣先找舊的「前往渴望灣」,再找 7.3 的「移動到探索區域」;法恩娜只找後者。</summary>
@@ -834,7 +834,7 @@ public static unsafe class TaskCosmicShortcut
         if(Result == Outcome.UserTookOver) return TransitionSettled();
         if(UserChoseDestination("Entrance menu", TaskAetheryteAethernetTeleport.SinusArdorumRootAetheryteTerritoryId)) return false;
         if(!Player.Available) return false;
-        if(!TryGetAddonByName<AddonSelectString>("SelectString", out var addon) || !IsAddonReady(&addon->AtkUnitBase))
+        if(!TryGetReadySelectString(out var addon))
         {
             if(EzThrottler.Throttle("CosmicEntranceMenuWaitLog", 5000)) PluginLog.Information("[Cosmic] Waiting for the entrance menu to open.");
             return false;
@@ -883,14 +883,20 @@ public static unsafe class TaskCosmicShortcut
         else
         {
             PluginLog.Information($"[Cosmic] The entrance-object route did not get us to {Target.Name} either ({DescribeFailure()}).");
-            ChatQueue.Orange($"[Lifestream] {"Could not reach ??. Please continue manually.".Loc(Target.PlanetName)}");
+            NotifyCouldNotReach();
         }
         return true;
     }
 
+    private static void NotifyCouldNotReach()
+        => ChatQueue.Orange($"[Lifestream] {"Could not reach ??. Please continue manually.".Loc(Target.PlanetName)}");
+
+    private static bool TryGetReadySelectString(out AddonSelectString* addon)
+        => TryGetAddonByName("SelectString", out addon) && IsAddonReady(&addon->AtkUnitBase);
+
     private static string DescribeFailure()
     {
-        if(TryGetAddonByName<AddonSelectString>("SelectString", out var addon) && IsAddonReady(&addon->AtkUnitBase))
+        if(TryGetReadySelectString(out var addon))
         {
             return $"still in territory {P.Territory}, selectedMenuEntry={SelectedEntry}, a SelectString is open showing [{Utils.GetEntries(addon).Print(" | ")}]";
         }
@@ -901,7 +907,7 @@ public static unsafe class TaskCosmicShortcut
     /// <summary>選單開著時退路的騎馬/走位會被占用狀態擋住,先取消它。</summary>
     private static void CloseLeftoverSelectString()
     {
-        if(TryGetAddonByName<AddonSelectString>("SelectString", out var addon) && IsAddonReady(&addon->AtkUnitBase))
+        if(TryGetReadySelectString(out var addon))
         {
             MenuToClose = (nint)addon;
             if(!AddonPressGuard.TryPressOnce("SelectString", &addon->AtkUnitBase, nameof(CloseLeftoverSelectString))) return;
