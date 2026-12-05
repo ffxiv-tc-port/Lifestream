@@ -197,6 +197,24 @@ internal static class TaskTryTpToAethernetDestination
         void process()
         {
             var master = Utils.GetMaster();
+            // 先比完全相同（含改名）：「陸行鳥廣場」是「陸行鳥廣場（寵物廣場）」的子字串，只比部分會依順序或收藏傳錯點。
+            var exact = AethernetNameRules.PickExact((TinyAetheryte[])[master, .. S.Data.DataStore.Aetherytes[master]],
+                x => x.Name, x => C.Renames.TryGetValue(x.ID, out var rename) ? rename : null, x => P.ActiveAetheryte == x,
+                targetName, out var exactHit);
+            if(exact == AethernetNameRules.ExactPick.AlreadyHere)
+            {
+                PluginLog.Information($"[Aethernet] 「{targetName}」完全相同的就是目前所在的 {exactHit.Name}({exactHit.ID})，不傳送。");
+                Notify.Info("You are already at ??.".Loc(exactHit.Name));
+                return;
+            }
+            if(exact == AethernetNameRules.ExactPick.Teleport)
+            {
+                P.TaskManager.BeginStack();
+                TaskRemoveAfkStatus.Enqueue();
+                TaskAethernetTeleport.Enqueue(exactHit);
+                P.TaskManager.InsertStack();
+                return;
+            }
             {
                 if(P.ActiveAetheryte != master)
                 {
