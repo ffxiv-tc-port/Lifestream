@@ -152,9 +152,6 @@ public static unsafe class TaskCosmicShortcut
     /// <c>/li cosmic</c>、<c>/li phaenna</c> 與傳送面板的直達按鈕共用:不在原始世界就先回去,再走 <see cref="Enqueue(Destination)"/>。
     /// 呼叫端自己先判 <see cref="Utils.IsBusy"/>。
     /// </summary>
-    public static void EnqueueReturnHomeFirst() => EnqueueReturnHomeFirst(Destination.SinusArdorum);
-
-    /// <inheritdoc cref="EnqueueReturnHomeFirst()"/>
     public static void EnqueueReturnHomeFirst(Destination destination)
     {
         if(!Player.IsInHomeWorld)

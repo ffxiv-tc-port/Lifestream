@@ -37,52 +37,41 @@ public static class TaskDirectEnter
 
     public static void EnqueueIsland()
     {
-        if(Utils.IsBusy())
-        {
-            Notify.Error("Lifestream is busy".Loc());
-            return;
-        }
-        if(!Player.Available) return;
-        PluginLog.Information($"{IslandTag} 開始：目前區域 {P.Territory}，{(Player.IsInHomeWorld ? "在原始世界" : "不在原始世界、先回原始世界")}。");
+        if(!CanStart()) return;
+        LogStart(IslandTag);
         TaskISShortcut.Enqueue();
         Begin(IslandTag, "無人島", TaskISShortcut.IslandTerritories.Island);
     }
 
-    public static void EnqueueCosmic()
+    public static void EnqueueCosmic() => EnqueueCosmicDestination(TaskCosmicShortcut.Destination.SinusArdorum, CosmicTag, "渴望灣", "You are already in Sinus Ardorum.".Loc());
+
+    public static void EnqueuePhaenna() => EnqueueCosmicDestination(TaskCosmicShortcut.Destination.Phaenna, PhaennaTag, "行星法恩娜", "You are already in Phaenna.".Loc());
+
+    private static void EnqueueCosmicDestination(TaskCosmicShortcut.Destination destination, string tag, string name, string alreadyThere)
     {
-        if(Utils.IsBusy())
+        if(!CanStart()) return;
+        if(P.Territory == destination.Territory)
         {
-            Notify.Error("Lifestream is busy".Loc());
+            Notify.Info(alreadyThere);
             return;
         }
-        if(!Player.Available) return;
-        if(P.Territory == TaskAetheryteAethernetTeleport.SinusArdorumTerritoryId)
-        {
-            Notify.Info("You are already in Sinus Ardorum.".Loc());
-            return;
-        }
-        PluginLog.Information($"{CosmicTag} 開始：目前區域 {P.Territory}，{(Player.IsInHomeWorld ? "在原始世界" : "不在原始世界、先回原始世界")}。");
-        TaskCosmicShortcut.EnqueueReturnHomeFirst();
-        Begin(CosmicTag, "渴望灣", TaskAetheryteAethernetTeleport.SinusArdorumTerritoryId);
+        LogStart(tag);
+        TaskCosmicShortcut.EnqueueReturnHomeFirst(destination);
+        Begin(tag, name, destination.Territory);
     }
 
-    public static void EnqueuePhaenna()
+    private static bool CanStart()
     {
         if(Utils.IsBusy())
         {
             Notify.Error("Lifestream is busy".Loc());
-            return;
+            return false;
         }
-        if(!Player.Available) return;
-        if(P.Territory == TaskAetheryteAethernetTeleport.PhaennaTerritoryId)
-        {
-            Notify.Info("You are already in Phaenna.".Loc());
-            return;
-        }
-        PluginLog.Information($"{PhaennaTag} 開始：目前區域 {P.Territory}，{(Player.IsInHomeWorld ? "在原始世界" : "不在原始世界、先回原始世界")}。");
-        TaskCosmicShortcut.EnqueueReturnHomeFirst(TaskCosmicShortcut.Destination.Phaenna);
-        Begin(PhaennaTag, "行星法恩娜", TaskAetheryteAethernetTeleport.PhaennaTerritoryId);
+        return Player.Available;
     }
+
+    private static void LogStart(string tag)
+        => PluginLog.Information($"{tag} 開始：目前區域 {P.Territory}，{(Player.IsInHomeWorld ? "在原始世界" : "不在原始世界、先回原始世界")}。");
 
     private static void Begin(string tag, string name, uint territory)
     {
