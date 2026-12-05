@@ -359,22 +359,19 @@ internal static unsafe partial class Utils
         return true;
     }
 
+    /// <summary>跳躍中或空中下坐騎還沒落地；沒有角色時回 true（照舊等）。</summary>
     public static bool IsPlayerFalling()
     {
         var p = Svc.Objects.LocalPlayer;
         if(p == null)
             return true;
-
-        // 0 if grounded
-        // 1 = "jumpsquat"
-        // 3 = going up
-        // 4 = stopped
-        // 5 = going down
-        var isJumping = *(byte*)(p.Address + 496 + 208) > 0;
-        // 1 iff dismounting and haven't hit the ground yet
-        var isAirDismount = **(byte**)(p.Address + 496 + 904) == 1;
-
-        return isJumping || isAirDismount;
+        // 遊戲自己的 IsJumping 讀的就是舊寫死的兩個位移（跳躍狀態、空中下坐騎）；改版時跟著 CS 走，不再寫死。
+        // 解不到位址就退回 Condition 旗標：少了空中下坐騎那一項，最多少等一下落地，不會崩。
+        if(FFXIVClientStructs.FFXIV.Client.Game.Character.Character.MemberFunctionPointers.IsJumping == null)
+        {
+            return Svc.Condition[ConditionFlag.Jumping] || Svc.Condition[ConditionFlag.Jumping61];
+        }
+        return ((FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)p.Address)->IsJumping();
     }
 
     public static bool IsTravelBlocked(string charaName, Number charaWorld, Number sourceWorld, string targetWorld)
