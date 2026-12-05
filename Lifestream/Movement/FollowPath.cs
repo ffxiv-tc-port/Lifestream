@@ -64,11 +64,15 @@ public class FollowPath : IDisposable
     public FollowPath()
     {
         Svc.ClientState.Login += OnLogin;
+        Svc.ClientState.TerritoryChanged += OnTerritoryChanged;
+        Svc.ClientState.Logout += OnLogout;
     }
 
     public void Dispose()
     {
         Svc.ClientState.Login -= OnLogin;
+        Svc.ClientState.TerritoryChanged -= OnTerritoryChanged;
+        Svc.ClientState.Logout -= OnLogout;
         _camera.Dispose();
         _movement.Dispose();
     }
@@ -82,6 +86,24 @@ public class FollowPath : IDisposable
     {
         Stop();
         _movement.Enabled = _camera.Enabled = false;
+    }
+
+    private void OnTerritoryChanged(ushort territory) => StopForTransition($"換區（{territory}）");
+
+    private void OnLogout(int type, int code) => StopForTransition("登出");
+
+    /// <summary>
+    /// 航點是舊區域的座標：換區或登出時還沒走完就收掉並算移動失敗，不帶到新區域繼續走。
+    /// 要跨區的流程（多段路徑）每到一區自己重排航點。
+    /// </summary>
+    private void StopForTransition(string why)
+    {
+        var count = waypointsInternal.Count;
+        if(count == 0) return;
+        Stop();
+        LastMovementFailed = true;
+        _movement.Enabled = _camera.Enabled = false;
+        PluginLog.Information($"[FollowPath] {why}時清掉 {count} 個航點，停止自動移動。");
     }
 
     public void UpdateTimeout(int seconds) => TimeoutAt = Environment.TickCount64 + seconds * 1000;
