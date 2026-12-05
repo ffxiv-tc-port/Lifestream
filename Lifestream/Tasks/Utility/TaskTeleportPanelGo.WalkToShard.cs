@@ -34,10 +34,10 @@ public static unsafe partial class TaskTeleportPanelGo
 
         var distance = DistanceXZ(shardPos, Player.Position);
 
-        if(!Svc.PluginInterface.InstalledPlugins.Any(x => x.InternalName == "vnavmesh" && x.IsLoaded))
+        if(!TaskGotoDestination.IsVnavmeshLoaded())
         {
             // 標點是額外的協助，不是替代方案 —— 佇列照樣中止，聊天欄也照樣有錯誤訊息。
-            FlagOnMap(entry.Territory, shardPos);
+            TaskGotoDestination.TryFlagOnMap(entry.Territory, shardPos);
             PluginLog.Error($"[TeleportPanel] Landed {distance:F0}y from the nearest aethernet shard \"{shard.Name}\" but vnavmesh is not installed - aborting.");
             DuoLog.Error($"{"Landed too far from the aethernet shards and vnavmesh is not available - please walk to this one yourself:".Loc()} {shard.Name}");
             P.TaskManager.Abort();

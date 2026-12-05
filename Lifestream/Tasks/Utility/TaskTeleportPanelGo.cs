@@ -237,16 +237,6 @@ public static unsafe partial class TaskTeleportPanelGo
     /// </summary>
     private static readonly Dictionary<uint, List<Vector3>> LevelShardPositions = [];
 
-    private static void FlagOnMap(uint territory, Vector3 position)
-    {
-        var agent = AgentMap.Instance();
-        if(agent == null) return;
-        var mapId = Svc.Data.GetExcelSheet<TerritoryType>().GetRowOrDefault(territory)?.Map.RowId ?? 0;
-        if(mapId == 0) return;
-        agent->SetFlagMapMarker(territory, mapId, position);
-        agent->OpenMap(mapId, territory);
-    }
-
     /// <summary>
     /// 只比水平距離：乙太之光座標多半是從地圖標記換算來的，Y 恆為 0，
     /// 把 Y 算進去會讓不同來源的座標無法公平比較。

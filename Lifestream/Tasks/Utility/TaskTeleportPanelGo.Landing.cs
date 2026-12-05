@@ -73,7 +73,7 @@ public static unsafe partial class TaskTeleportPanelGo
         // ⚠️ TaskAethernetRoute.Enqueue 開頭就有 `if(!Player.Available) return;` —— 它靜默什麼都不排，
         // 而我們後面那幾步照樣會排進去，結果是白等 15 秒轉場才走路。這裡先擋掉那條路。
         if(!Player.Available) return false;
-        if(!Svc.PluginInterface.InstalledPlugins.Any(x => x.InternalName == "vnavmesh" && x.IsLoaded)) return false;
+        if(!TaskGotoDestination.IsVnavmeshLoaded()) return false;
         if(S.Data.DataStore?.Aetherytes == null) return false;
 
         // 這一列對應的主水晶。DataStore 的鍵只有「有 AethernetGroup 的主水晶」，
@@ -199,7 +199,7 @@ public static unsafe partial class TaskTeleportPanelGo
     /// </remarks>
     private static void EnqueueWalkTo(TeleportPanelEntry entry, Vector3 landing)
     {
-        var hasVnavmesh = Svc.PluginInterface.InstalledPlugins.Any(x => x.InternalName == "vnavmesh" && x.IsLoaded);
+        var hasVnavmesh = TaskGotoDestination.IsVnavmeshLoaded();
         var from = Player.Available ? Player.Position : default;
         var straight = Player.Available ? Vector3.Distance(from, landing) : -1f;
         PluginLog.Information($"[TeleportPanel] 自訂落點 ⇒ 用走的:\"{entry.Name}\"(乙太之光 {entry.Id}、區域 {entry.Territory}),"
@@ -210,14 +210,8 @@ public static unsafe partial class TaskTeleportPanelGo
         }
         else
         {
-            var mapId = Svc.Data.GetExcelSheet<TerritoryType>().GetRowOrDefault(entry.Territory)?.Map.RowId ?? 0;
-            // AgentMap 取得器合法回 null;拿不到就只印訊息、不插旗(同檔 FlagOnMap 的寫法)。
-            var agent = AgentMap.Instance();
-            if(mapId != 0 && agent != null)
-            {
-                agent->SetFlagMapMarker(entry.Territory, mapId, landing);
-                agent->OpenMap(mapId, entry.Territory);
-            }
+            // 插不了旗也照樣印訊息。
+            TaskGotoDestination.TryFlagOnMap(entry.Territory, landing);
             ChatQueue.Green($"[Lifestream] {LocText.VnavmeshNotInstalledFlagged.Loc()} {entry.DisplayName}");
         }
     }

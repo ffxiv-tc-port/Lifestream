@@ -409,13 +409,20 @@ public static unsafe partial class TaskGotoDestination
 
     internal static void SetFlag(uint territory, Vector3 position, string name)
     {
+        if(!TryFlagOnMap(territory, position)) return;
+        ChatQueue.Green($"[Lifestream] {LocText.VnavmeshNotInstalledFlagged.Loc()} {name}");
+    }
+
+    /// <summary>在地圖插旗並打開那張地圖；回 false＝沒插（地圖代理人或該區域的地圖取不到）。</summary>
+    internal static bool TryFlagOnMap(uint territory, Vector3 position)
+    {
         // AgentMap 取得器合法回 null;拿不到就不插旗也不開地圖(fail-closed)。
         var agent = AgentMap.Instance();
-        if(agent == null) return;
+        if(agent == null) return false;
         var mapId = Svc.Data.GetExcelSheet<TerritoryType>().GetRowOrDefault(territory)?.Map.RowId ?? 0;
-        if(mapId == 0) return;
+        if(mapId == 0) return false;
         agent->SetFlagMapMarker(territory, mapId, position);
         agent->OpenMap(mapId, territory);
-        ChatQueue.Green($"[Lifestream] {LocText.VnavmeshNotInstalledFlagged.Loc()} {name}");
+        return true;
     }
 }
