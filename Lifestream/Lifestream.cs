@@ -730,16 +730,18 @@ public unsafe class Lifestream : IDalamudPlugin
                 }
             }
         }
+        // 🔴 「Trade 存在就每幀送 -1」會從 addon 剛配置到按下取消後正在關閉的每一幀都再送;
+        //    對關閉中的窗再送 callback 是攔不到的 AccessViolation。
+        //    所以先過 IsAddonReady,再經 AddonPressGuard:同一扇窗只送一次,窗消失後才會對下一扇再送。
+        // 忙碌判斷與 IPC IsBusy 同一個：AutoRetainer 等消費端看到 Lifestream 忙就讓給這裡按，邊界要一致。
+        if(IPCProvider.IsBusyCore() && TryGetAddonByName<AtkUnitBase>("Trade", out var trade) && IsAddonReady(trade)
+            && AddonPressGuard.TryPressOnce("Trade", trade, "Framework_Update.CancelTrade"))
+        {
+            PluginLog.Information("[Lifestream] 忙碌中（任務鏈或自動移動），拒絕交易請求。");
+            Callback.Fire(trade, true, -1);
+        }
         if(P.TaskManager.IsBusy)
         {
-            // 🔴 「Trade 存在就每幀送 -1」會從 addon 剛配置到按下取消後正在關閉的每一幀都再送;
-            //    對關閉中的窗再送 callback 是攔不到的 AccessViolation。
-            //    所以先過 IsAddonReady,再經 AddonPressGuard:同一扇窗只送一次,窗消失後才會對下一扇再送。
-            if(TryGetAddonByName<AtkUnitBase>("Trade", out var trade) && IsAddonReady(trade)
-                && AddonPressGuard.TryPressOnce("Trade", trade, "Framework_Update.CancelTrade"))
-            {
-                Callback.Fire(trade, true, -1);
-            }
             // Talk 是「按一次翻一頁、窗不消失」的多次互動窗:同一扇窗 15 幀內只點一次(艦隊 Talk 政策),
             // 同時也擋掉了任務(TaskISShortcut / TaskPropertyShortcut)與這裡在同一幀對同一扇 Talk 各點一次的重疊。
             // TextAdvance 那邊靠 StopRequests 鎖讓位(MayClickTalk)。

@@ -126,7 +126,7 @@ public partial class IPCProvider
     /// <see cref="IsBusy"/> 的實際判斷。
     /// <b>只能在 framework 執行緒上呼叫。</b>
     /// </summary>
-    private static bool IsBusyCore()
+    internal static bool IsBusyCore()
     {
         // 先抄進區域變數再用：「判 null」與「讀 Count」各自讀 P.followPath 的話，中間被設成 null 就是 NullReferenceException。
         var followPath = P.followPath;
