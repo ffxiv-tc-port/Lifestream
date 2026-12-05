@@ -149,9 +149,33 @@ public unsafe class Lifestream : IDalamudPlugin
     internal void ProcessCommand(string command, string arguments)
     {
         var queuedBefore = TaskManager.NumQueuedTasks;
-        ProcessCommandInternal(command, arguments);
-        TaskAnnounceArrival.EnqueueIfChainStarted(queuedBefore);
+        var outerUserCommand = InUserCommand;
+        InUserCommand = true;
+        NextSegmentQueued = false;
+        try
+        {
+            ProcessCommandInternal(command, arguments);
+        }
+        finally
+        {
+            InUserCommand = outerUserCommand;
+        }
+        // 有第二段時哨兵由第二段的 ProcessCommand 自己掛：第一段掛的話，送第二段那一刻哨兵還在，判忙碌的入口全部拒絕。
+        TaskAnnounceArrival.EnqueueIfChainStarted(queuedBefore, nextSegmentPending: NextSegmentQueued);
     }
+
+    /// <summary>目前在使用者主動下的指令（<see cref="ProcessCommand"/>）裡；只在框架執行緒讀寫。</summary>
+    private bool InUserCommand;
+
+    /// <summary>這次指令排了「送下一段」的步驟（<see cref="ProcessAdditionalCommand"/>）。</summary>
+    private bool NextSegmentQueued;
+
+    /// <summary>參數尾端可接在空白後當第二段的指令字：內建指令與啟用中的自訂別名、通訊錄別名。</summary>
+    private static IEnumerable<string> TrailingCommandWords()
+        => [
+            ..Utils.LifestreamNativeCommands,
+            ..C.CustomAliases.Where(x => x.Enabled && x.Alias != "").Select(x => x.Alias),
+            ..C.AddressBookFolders.SelectMany(x => x.Entries).Where(x => x.AliasEnabled && x.Alias != "").Select(x => x.Alias)];
 
     /// <summary><c>friend</c>／<c>friendhome</c>／<c>friendfc</c>／<c>friendapt</c> 後接好友名字。</summary>
     private static bool TryParseFriendEstateCommand(string arguments, out string query, out FriendEstateKind? kind)
@@ -172,9 +196,9 @@ public unsafe class Lifestream : IDalamudPlugin
     // abortSource：「stop」中止任務鏈時寫進診斷的來源；null＝使用者自己下的指令。
     internal void ProcessCommandInternal(string command, string arguments, string abortSource = null)
     {
-        var argsSplit = arguments.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var primary = argsSplit.SafeSelect(0) ?? "";
-        var additionalCommand = argsSplit.Length > 1 ? argsSplit[1..].Join(",") : null;
+        var splitSource = CommandSplitRules.MoveTrailingCommandToNextSegment(arguments, TrailingCommandWords());
+        if(splitSource != arguments) PluginLog.Information($"[指令] 「{arguments}」尾端是指令字，切成「{splitSource}」。");
+        var (primary, additionalCommand) = CommandSplitRules.Split(splitSource);
         if(arguments.StartsWith("debug TaskAetheryteAethernetTeleport "))
         {
             var args = arguments.Split(" ");
@@ -454,16 +478,6 @@ public unsafe class Lifestream : IDalamudPlugin
                     return;
                 }
 
-                foreach(var x in (string[])[
-                    ..Utils.LifestreamNativeCommands,
-                    ..C.CustomAliases.Where(x => x.Enabled && x.Alias != "").Select(x => x.Alias),
-                    ..C.AddressBookFolders.SelectMany(x => x.Entries).Where(x => x.AliasEnabled && x.Alias != "").Select(x => x.Alias)])
-                {
-                    if(arguments.EndsWith($" {x}", StringComparison.OrdinalIgnoreCase))
-                    {
-                        arguments = arguments[0..(arguments.Length - x.Length)] + $",{x}";
-                    }
-                }
                 WorldChangeAetheryte? gateway = null;
                 if(additionalCommand == "mb")
                 {
@@ -524,8 +538,26 @@ public unsafe class Lifestream : IDalamudPlugin
     {
         if(additionalCommand != null)
         {
+            NextSegmentQueued = true;
+            // IPC 起頭的鏈第二段照樣走內層：不掛抵達哨兵、不標成使用者的鏈（與 ExecuteCommand 的契約一致）。
+            var fromUser = InUserCommand;
             TaskManager.Enqueue(() => IsScreenReady() && Player.Interactable);
-            TaskManager.Enqueue(() => Svc.Framework.RunOnTick(() => Svc.Commands.ProcessCommand($"/li {additionalCommand}"), delayTicks: 1));
+            TaskManager.Enqueue(() => Svc.Framework.RunOnTick(() =>
+            {
+                if(fromUser)
+                {
+                    Svc.Commands.ProcessCommand($"/li {additionalCommand}");
+                    return;
+                }
+                try
+                {
+                    ProcessCommandInternal("/li", additionalCommand);
+                }
+                catch(Exception e)
+                {
+                    e.Log();
+                }
+            }, delayTicks: 1));
         }
     }
 
