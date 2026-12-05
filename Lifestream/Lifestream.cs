@@ -387,7 +387,7 @@ public unsafe class Lifestream : IDalamudPlugin
         }
         else if(arguments.StartsWithAny(StringComparison.OrdinalIgnoreCase, "tp"))
         {
-            var destination = primary[(primary.IndexOf("tp") + 2)..].Trim();
+            var destination = primary[(primary.IndexOf("tp", StringComparison.OrdinalIgnoreCase) + 2)..].Trim();
             if(destination == null || destination == "")
             {
                 DuoLog.Error($"Please type something");

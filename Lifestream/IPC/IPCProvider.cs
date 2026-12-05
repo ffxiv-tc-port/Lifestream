@@ -652,7 +652,7 @@ public partial class IPCProvider
 
     private bool? HasApartmentCore()
     {
-        if(Player.Object.HomeWorld.RowId != Player.Object.CurrentWorld.RowId) return null;
+        if(!Player.Available || Player.Object.HomeWorld.RowId != Player.Object.CurrentWorld.RowId) return null;
         return TaskPropertyShortcut.GetApartmentAetheryteID().ID != 0;
     }
 
@@ -662,7 +662,7 @@ public partial class IPCProvider
 
     private bool? HasPrivateHouseCore()
     {
-        if(Player.Object.HomeWorld.RowId != Player.Object.CurrentWorld.RowId) return null;
+        if(!Player.Available || Player.Object.HomeWorld.RowId != Player.Object.CurrentWorld.RowId) return null;
         return TaskPropertyShortcut.GetPrivateHouseAetheryteID() != 0;
     }
 
@@ -672,7 +672,7 @@ public partial class IPCProvider
 
     private bool? HasFreeCompanyHouseCore()
     {
-        if(Player.Object.HomeWorld.RowId != Player.Object.CurrentWorld.RowId) return null;
+        if(!Player.Available || Player.Object.HomeWorld.RowId != Player.Object.CurrentWorld.RowId) return null;
         return TaskPropertyShortcut.GetFreeCompanyAetheryteID() != 0;
     }
 
