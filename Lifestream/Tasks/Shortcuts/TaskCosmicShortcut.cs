@@ -31,8 +31,7 @@ namespace Lifestream.Tasks.Shortcuts;
 ///   之後由這裡選入口選單(舊的「前往渴望灣」或 7.3 的「移動到探索區域」)並處理後續視窗。</item>
 /// </list>
 ///
-/// <para>⚠️ 快版**不是** <see cref="TaskSinusArdorumTeleport.Enqueue"/>(只會選「前往渴望灣」、沒有退路,已無路線使用)。
-/// 所有渴望灣入口都走這裡;要接著做事的呼叫端經 <see cref="TaskAetheryteAethernetTeleport"/> 的玄關路線加抵達檢查。
+/// <para>所有渴望灣入口都走這裡(解鎖行星法恩娜後乙太之光選單不再有「前往渴望灣」,只選那一項、沒有退路的舊路徑已刪除);要接著做事的呼叫端經 <see cref="TaskAetheryteAethernetTeleport"/> 的玄關路線加抵達檢查。
 /// 這裡每一步都**逾時不中止**,好讓失敗時佇列還能走到退路(預設的 <c>AbortOnTimeout=true</c> 會連退路一起清掉)。</para>
 ///
 /// <para>退路觸發點:沒站到玄關乙太之光;要去渴望灣、選單卻只列法恩娜(解鎖後只列最新星球);走完快版人不在目的地。
@@ -165,8 +164,6 @@ public static unsafe class TaskCosmicShortcut
         P.TaskManager.Enqueue(() => Player.Interactable && Player.IsInHomeWorld && IsScreenReady());
         Enqueue(destination);
     }
-
-    public static void Enqueue() => Enqueue(Destination.SinusArdorum);
 
     public static void Enqueue(Destination destination)
     {

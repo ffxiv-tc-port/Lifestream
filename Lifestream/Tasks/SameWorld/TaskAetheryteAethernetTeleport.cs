@@ -21,7 +21,6 @@ internal static class TaskAetheryteAethernetTeleport
     internal const uint SinusArdorumRootAetheryteId = 175;
     internal const uint SinusArdorumAethernetId = uint.MaxValue - 1;
     internal const uint SinusArdorumRootAetheryteTerritoryId = 959;
-    private const string SinusArdorum = "Sinus Ardorum";
 
     // 目的地區域本身沒有乙太之光,要靠「鄰近區域某座乙太之光的選單項」才進得去的區域。
     internal const uint FirmamentTerritoryId = 886;
@@ -234,7 +233,7 @@ internal static class TaskAetheryteAethernetTeleport
     /// 📌 一般情形走 <see cref="Tasks.Utility.TaskAethernetRoute"/>,渴望灣走 <see cref="EnqueueSinusArdorum"/>,實際只剩蒼天街
     /// 這條**玄關**路線會進來 —— 它的選單項只掛在那一座特定的乙太之光上,不能改成「走去同網路的
     /// 任一節點」。
-    /// ⚠️ 底下一般情形的尾段(開乙太網選單 → 選目的地)刻意保留、沒有刪:它是這兩條特例的對照組,
+    /// ⚠️ 底下一般情形的尾段(開乙太網選單 → 選目的地)刻意保留、沒有刪:它是蒼天街特例的對照組,
     /// 也是這個方法本身仍然自洽的證明。要改行為請改 <see cref="Tasks.Utility.TaskAethernetRoute"/>。
     /// </summary>
     private static void EnqueueInner(uint rootAetheryteId, uint territoryId, string aethernetName)
@@ -284,15 +283,6 @@ internal static class TaskAetheryteAethernetTeleport
         {
             P.TaskManager.Enqueue(() => Utils.TrySelectSpecificEntry(Lang.TravelToFirmament, () => EzThrottler.Throttle("SelectString")),
                 "SelectTravelToFirmament");
-            return;
-        }
-
-        // If we're going to Sinus Ardorum, select its menu option (+ optional instance pick).
-        if(aethernetName == SinusArdorum)
-        {
-            P.TaskManager.Enqueue(() => Utils.TrySelectSpecificEntry(Lang.TravelToSinusArdorum, () => EzThrottler.Throttle("SelectString")),
-                "SelectTravelToSinusArdorum");
-            TaskSinusArdorumTeleport.EnqueueSelectAnyInstance();
             return;
         }
 
