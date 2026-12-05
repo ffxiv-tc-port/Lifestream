@@ -1,10 +1,8 @@
 using Dalamud.Game.ClientState.Objects.Types;
-using ECommons.Automation;
 using Callback = ECommons.Automation.Callback;
 using ECommons.Automation.NeoTaskManager;
 using ECommons.Automation.NeoTaskManager.Tasks;
 using ECommons.Automation.UIInput;
-using ECommons.ChatMethods;
 using ECommons.GameHelpers;
 using ECommons.Throttlers;
 using ECommons.UIHelpers.AddonMasterImplementations;

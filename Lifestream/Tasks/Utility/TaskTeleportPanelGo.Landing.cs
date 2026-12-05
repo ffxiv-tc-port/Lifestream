@@ -1,14 +1,7 @@
-using ECommons.Automation.NeoTaskManager.Tasks;
-using ECommons.ChatMethods;
 using ECommons.GameHelpers;
-using FFXIVClientStructs.FFXIV.Client.UI.Agent;
-using Lifestream.Schedulers;
 using Lifestream.Systems;
-using Lifestream.Systems.Custom;
 using Lifestream.Systems.Legacy;
 using Lifestream.Systems.TeleportPanel;
-using Lifestream.Tasks.SameWorld;
-using Lumina.Excel.Sheets;
 
 namespace Lifestream.Tasks.Utility;
 

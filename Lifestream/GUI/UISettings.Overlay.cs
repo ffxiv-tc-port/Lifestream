@@ -1,17 +1,7 @@
 ﻿using ECommons.Configuration;
-using ECommons.ExcelServices;
-using ECommons.GameHelpers;
 using FFXIVClientStructs.FFXIV.Client.UI;
-using Lifestream.Data;
-using Lifestream.Systems;
-using Lifestream.Systems.TeleportPanel;
-using Lifestream.Tasks.Shortcuts;
 using Lumina.Excel.Sheets;
-using NightmareUI;
-using NightmareUI.ImGuiElements;
 using NightmareUI.PrimaryUI;
-using System.Globalization;
-using Action = System.Action;
 
 namespace Lifestream.GUI;
 

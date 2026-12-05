@@ -1,17 +1,4 @@
-﻿using ECommons;
-using ECommons.EzIpcManager;
-using ECommons.GameHelpers;
-using Lifestream.Data;
-using Lifestream.Enums;
-using Lifestream.GUI;
-using Lifestream.GUI.Windows;
-using Lifestream.Tasks;
-using Lifestream.Tasks.Login;
-using Lifestream.Tasks.SameWorld;
-using Lifestream.Tasks.Shortcuts;
-using Lumina.Excel.Sheets;
-
-namespace Lifestream.IPC;
+﻿namespace Lifestream.IPC;
 
 public partial class IPCProvider
 {

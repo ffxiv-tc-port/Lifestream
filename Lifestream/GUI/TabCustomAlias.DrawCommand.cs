@@ -5,12 +5,6 @@ using ECommons.ImGuiMethods.TerritorySelection;
 using ECommons.MathHelpers;
 using ECommons.SplatoonAPI;
 using Lifestream.Data;
-using Lifestream.Tasks.SameWorld;
-using Newtonsoft.Json;
-using System.Globalization;
-using System.Runtime.CompilerServices;
-using NightmareUI.ImGuiElements;
-using Aetheryte = Lumina.Excel.Sheets.Aetheryte;
 
 namespace Lifestream.GUI;
 

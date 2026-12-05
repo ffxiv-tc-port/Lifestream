@@ -1,10 +1,8 @@
 using Dalamud.Interface.Textures.TextureWraps;
-using ECommons.Configuration;
 using ECommons.GameHelpers;
 using ECommons.SimpleGui;
 using Lifestream.Systems.TeleportPanel;
 using Lifestream.Tasks.Utility;
-using Lumina.Excel.Sheets;
 // ⚠️ ECommons.GameHelpers 也有一個 Map，這裡指的一律是 Excel 表
 using Map = Lumina.Excel.Sheets.Map;
 

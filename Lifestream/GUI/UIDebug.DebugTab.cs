@@ -1,15 +1,11 @@
 ﻿using Dalamud.Game;
-using Dalamud.Game.ClientState.Objects.Types;
-using Dalamud.Plugin.Ipc.Exceptions;
 using Dalamud.Utility;
 using ECommons.Automation;
 using ECommons.Automation.UIInput;
-using ECommons.Configuration;
 using Callback = ECommons.Automation.Callback;
 using ECommons.ExcelServices;
 using ECommons.EzSharedDataManager;
 using ECommons.GameHelpers;
-using ECommons.LanguageHelpers;
 using ECommons.MathHelpers;
 using ECommons.Reflection;
 using ECommons.Throttlers;
@@ -21,17 +17,11 @@ using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using Lifestream.AtkReaders;
 using Lifestream.Data;
-using Lifestream.Enums;
 using Lifestream.Schedulers;
-using Lifestream.Systems.Legacy;
-using Lifestream.Systems.Residential;
-using Lifestream.Tasks;
 using Lifestream.Tasks.CrossDC;
-using Lifestream.Tasks.Utility;
 using Lumina.Excel.Sheets;
 using Newtonsoft.Json;
 using NightmareUI.ImGuiElements;
-using Path = System.IO.Path;
 
 namespace Lifestream.GUI;
 
