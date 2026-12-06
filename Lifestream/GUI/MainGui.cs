@@ -1,13 +1,10 @@
-﻿using ECommons.Funding;
-
-namespace Lifestream.GUI;
+﻿namespace Lifestream.GUI;
 
 internal static unsafe class MainGui
 {
     internal static void Draw()
     {
-        PatreonBanner.DrawRight();
-        ImGuiEx.EzTabBar("LifestreamTabs", PatreonBanner.Text,
+        ImGuiEx.EzTabBar("LifestreamTabs",
             ("Address Book".Loc(), TabAddressBook.Draw, null, true),
             ("House Registration".Loc(), UIHouseReg.Draw, null, true),
             ("Custom Alias".Loc(), TabCustomAlias.Draw, null, true),

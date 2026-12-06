@@ -4,10 +4,8 @@ using ECommons.Automation;
 using ECommons.Automation.UIInput;
 using Callback = ECommons.Automation.Callback;
 using ECommons.ExcelServices;
-using ECommons.EzSharedDataManager;
 using ECommons.GameHelpers;
 using ECommons.MathHelpers;
-using ECommons.Reflection;
 using ECommons.Throttlers;
 using ECommons.UIHelpers.AddonMasterImplementations;
 using FFXIVClientStructs.FFXIV.Client.Game;
@@ -501,11 +499,6 @@ internal static unsafe partial class UIDebug
                     }
                 }
             }
-        }
-        if(ImGui.Button("Refresh color".Loc()))
-        {
-            DalamudReflector.GetService("Dalamud.Plugin.Ipc.Internal.DataShare").GetFoP<System.Collections.IDictionary>("caches").Remove("ECommonsPatreonBannerRandomColor");
-            ((System.Collections.IDictionary)typeof(EzSharedData).GetFieldPropertyUnion("Cache", ReflectionHelper.AllFlags).GetValue(null)).Remove("ECommonsPatreonBannerRandomColor");
         }
         if(ImGui.CollapsingHeader("Render".Loc()))
         {
