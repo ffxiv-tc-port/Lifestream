@@ -35,6 +35,14 @@ internal sealed class FlightYieldGate
     internal const float StillSpeedMax = 1f;
     internal const long SpeedWindowMs = 300;
 
+    /// <summary>vnavmesh 回報飛行路徑沒有進展多久才停掉重算；比地面寬，起飛、爬升與轉向時水平位移小。</summary>
+    internal const int NoProgressMs = 30_000;
+    /// <summary>沒有進展時最多停掉重算幾次；用完再超過門檻就當成停在半路。</summary>
+    internal const int NoProgressRestarts = 2;
+
+    /// <summary>同一趟共用：接續與重算重新掛上的等待沿用同一份額度。</summary>
+    public NoProgressGate Stall { get; } = new(NoProgressMs, NoProgressRestarts);
+
     public int Resumes { get; private set; }
     public bool Yielding { get; private set; }
     public string GiveUpReason { get; private set; } = "";

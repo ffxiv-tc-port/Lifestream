@@ -14,6 +14,9 @@ internal static class VnavMoveOwner
         return S.Ipc.VnavmeshIPC.PathfindAndMoveTo(point, fly);
     }
 
+    /// <summary>vnavmesh 現在的移動是不是 Lifestream 送的（還沒 Release／Tick 放掉）。</summary>
+    internal static bool IsIssued => Issued;
+
     /// <summary>等待那一步看到移動結束、或移動已交給別人時呼叫。</summary>
     internal static void Release() => Issued = false;
 

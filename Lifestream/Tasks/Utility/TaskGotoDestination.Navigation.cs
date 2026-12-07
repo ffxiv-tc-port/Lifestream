@@ -290,6 +290,8 @@ public static unsafe partial class TaskGotoDestination
             return true;
         }
         var remaining = DistanceXZ(Player.Position, point);
+        // 只在自己的路線還在跑、沒在讓位時看；讀不到（舊版 vnav）＝0＝照舊等到停下。
+        if(navigating && !gate.Yielding && Movement.VnavMoveOwner.IsIssued && HandleFlightStall(point, gate, remaining)) return true;
         var ev = gate.Observe(Environment.TickCount64, navigating, Svc.Condition[ConditionFlag.Mounted],
             MoveInputProbe.Pressed(), Player.Position, remaining, FlyPathFailureDistance);
         // 讓位中 vnavmesh 可能還在跑我們的路線，旗標留著；其餘結果＝這一趟已結束或交給別人（接續會重新掛上）。
@@ -322,6 +324,26 @@ public static unsafe partial class TaskGotoDestination
                 MarkNotArrived();
                 return true;
         }
+    }
+
+    /// <summary>回 true＝這一步結束（已排重算，或放棄並照「停在半路」收尾）。</summary>
+    private static bool HandleFlightStall(Vector3 point, FlightYieldGate gate, float remaining)
+    {
+        var noProgressMs = S.Ipc.VnavmeshIPC.NoProgressMs();
+        var verdict = gate.Stall.Observe(noProgressMs);
+        if(verdict == NoProgressGate.Verdict.Wait) return false;
+        PluginLog.Information($"[Goto] vnavmesh 飛行路線已 {noProgressMs / 1000} 秒沒有進展（門檻 {gate.Stall.ThresholdMs / 1000} 秒，離目標 {remaining:F1} 米）。");
+        Movement.VnavMoveOwner.StopIfOurs("飛行沒有進展");
+        if(verdict == NoProgressGate.Verdict.Restart)
+        {
+            PluginLog.Information($"[Goto] 從目前位置重新計算飛往 {point:F1} 的路線（第 {gate.Stall.Restarts}/{gate.Stall.MaxRestarts} 次）。");
+            P.TaskManager.InsertStack(() => EnqueueFlyNavTo(point, gate));
+            return true;
+        }
+        PluginLog.Information($"[Goto] 重新計算 {gate.Stall.MaxRestarts} 次後飛行仍沒有進展，放棄這一趟（離目標 {remaining:F1} 米，水平），不接續。");
+        ChatQueue.Red($"[Lifestream] {"Flying got stuck and recalculating the route did not help - stopped moving. You have not reached the destination.".Loc()}");
+        MarkNotArrived();
+        return true;
     }
 
     /// <summary>這一趟沒走到：讓收尾的抵達播報閉嘴（它看的就是這個旗標）。</summary>

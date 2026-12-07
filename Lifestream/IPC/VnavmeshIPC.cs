@@ -42,6 +42,29 @@ public class VnavmeshIPC
     /// </summary>
     [EzIPC("Query.Mesh.%m")] public readonly Func<Vector3, bool, float, Vector3?> PointOnFloor;
 
+    private Dalamud.Plugin.Ipc.ICallGateSubscriber<int> NoProgressMsSubscriber;
+
+    /// <summary>
+    /// 目前路徑距上次前進超過 1 碼的毫秒數；vnav 認定可以不動、沒有路徑、讀不到都回 0。只在框架執行緒呼叫。
+    /// 刻意不經 EzIPC：舊版 vnav 沒這支時在這裡接住當 0（＝改動前的行為），不讓例外往外冒。
+    /// </summary>
+    public int NoProgressMs()
+    {
+        try
+        {
+            NoProgressMsSubscriber ??= Svc.PluginInterface.GetIpcSubscriber<int>("vnavmesh.Path.NoProgressMs");
+            return NoProgressMsSubscriber.InvokeFunc();
+        }
+        catch(Dalamud.Plugin.Ipc.Exceptions.IpcError)
+        {
+            return 0;
+        }
+        catch(System.Reflection.TargetInvocationException)
+        {
+            return 0;
+        }
+    }
+
     public VnavmeshIPC()
     {
         ECommonsMain.ReducedLogging = true;
