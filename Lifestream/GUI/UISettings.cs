@@ -11,6 +11,7 @@ using NightmareUI;
 using NightmareUI.ImGuiElements;
 using NightmareUI.PrimaryUI;
 using System.Globalization;
+using TcUiKit;
 using Action = System.Action;
 
 namespace Lifestream.GUI;
@@ -52,14 +53,19 @@ internal static unsafe partial class UISettings
         .Section("Teleport Panel".Loc())
         .Widget(() =>
         {
-            ImGuiEx.TextWrapped("A searchable teleport window with favorites, renames and a map preview. Open it with \"/li panel\".".Loc());
             if(ImGui.Button("Open teleport panel".Loc())) S.Gui.TeleportPanelWindow.IsOpen = true;
+            if(TcUi.InfoMarker())
+            {
+                using var tip = TcUi.BeginTooltip();
+                ImGui.TextUnformatted("A searchable teleport window with favorites, renames and a map preview. Open it with \"/li panel\".".Loc());
+                ImGui.Spacing();
+                ImGui.TextUnformatted("Favorites and renames are shared with the Lifestream overlay - anything you star here also stars there.".Loc());
+            }
             ImGui.SameLine();
             if(ImGui.Button($"★ {"Open favorites window".Loc()}")) S.Gui.TeleportFavoritesWindow.IsOpen = true;
-            ImGuiEx.TextWrapped(ImGuiColors.DalamudGrey, "The favorites window (\"/li fav\") is a separate list where you can put your favorites in your own order and sort them into your own categories. The teleport panel itself is unchanged.".Loc());
+            ImGuiEx.HelpMarker("The favorites window (\"/li fav\") is a separate list where you can put your favorites in your own order and sort them into your own categories. The teleport panel itself is unchanged.".Loc());
             ImGui.Checkbox("Show map preview".Loc(), ref C.TeleportPanelShowMap);
             ImGui.Checkbox("Hide city aethernet shards while in a party".Loc(), ref C.TeleportPanelHideAethernetInParty);
-            ImGuiEx.TextWrapped(ImGuiColors.DalamudGrey, "Favorites and renames are shared with the Lifestream overlay - anything you star here also stars there.".Loc());
         })
         .Draw();
 
@@ -67,12 +73,12 @@ internal static unsafe partial class UISettings
         .Section("Import from DailyRoutines".Loc())
         .Widget(() =>
         {
-            ImGuiEx.TextWrapped("Imports favorites, remarks and custom landing positions from DailyRoutines' BetterTeleport module. Both plugins key this data by aetheryte row id, so it transfers 1:1. Existing entries are never overwritten.".Loc());
             var exists = DailyRoutinesImport.Exists;
             if(ImGuiEx.Button("Import BetterTeleport.json".Loc(), exists))
             {
                 DailyRoutinesImport.Import();
             }
+            ImGuiEx.HelpMarker("Imports favorites, remarks and custom landing positions from DailyRoutines' BetterTeleport module. Both plugins key this data by aetheryte row id, so it transfers 1:1. Existing entries are never overwritten.".Loc());
             if(!exists)
             {
                 ImGuiEx.Text(ImGuiColors.DalamudGrey, $"{"File not found:".Loc()} {DailyRoutinesImport.DefaultPath}");
@@ -143,9 +149,7 @@ internal static unsafe partial class UISettings
         .Section("Teleport to the aethernet shard you are standing on".Loc())
         .Widget(() =>
         {
-            ImGuiEx.TextWrapped("The game refuses an aethernet teleport when the destination is the shard you are already standing at (\"This is your current location.\"). This option patches that check out, which is useful together with custom landing positions - you can re-teleport to snap back to your saved spot.".Loc());
             ImGuiEx.TextWrapped(EColor.RedBright, "WARNING - use at your own risk. This is a memory patch: it rewrites two bytes of the game's code so it stops refusing, and the client then sends a teleport request the unmodified client would never send. Off by default.".Loc());
-            ImGuiEx.TextWrapped(ImGuiColors.DalamudGrey, "The \"you have not attuned to this aetheryte\" check is left untouched. The patch is verified before it is written: each signature must match exactly once and the byte found must be the expected conditional jump, otherwise nothing is patched at all. The original bytes are restored when you turn this off or unload the plugin.".Loc());
 
             ImGuiEx.TextWrapped(EColor.RedBright, SuspendedNotice.Loc());
 
@@ -159,6 +163,13 @@ internal static unsafe partial class UISettings
                 else SameAethernetTeleportPatch.Disable();
             }
             if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(SuspendedNotice.Loc());
+            if(TcUi.InfoMarker())
+            {
+                using var tip = TcUi.BeginTooltip();
+                ImGui.TextUnformatted("The game refuses an aethernet teleport when the destination is the shard you are already standing at (\"This is your current location.\"). This option patches that check out, which is useful together with custom landing positions - you can re-teleport to snap back to your saved spot.".Loc());
+                ImGui.Spacing();
+                ImGui.TextUnformatted("The \"you have not attuned to this aetheryte\" check is left untouched. The patch is verified before it is written: each signature must match exactly once and the byte found must be the expected conditional jump, otherwise nothing is patched at all. The original bytes are restored when you turn this off or unload the plugin.".Loc());
+            }
 
             if(SameAethernetTeleportPatch.IsApplied)
             {

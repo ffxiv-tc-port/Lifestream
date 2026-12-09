@@ -12,7 +12,8 @@ public static class TabTravelBan
         ImGuiEx.Text(EColor.RedBright, FontAwesomeIcon.ExclamationTriangle.ToIconString());
         ImGui.PopFont();
         ImGui.SameLine();
-        ImGuiEx.TextWrapped(EColor.RedBright, "Be mindful that this function is meant to be the last chance to avoid unrecoverable mistakes. Using this function may break other plugins that rely on Lifestream. Blocking travel in a specific direction will block it only via Lifestream. You can still travel manually.".Loc());
+        ImGuiEx.TextWrapped(EColor.RedBright, "Using this function may break other plugins that rely on Lifestream.".Loc());
+        ImGuiEx.HelpMarker("Be mindful that this function is meant to be the last chance to avoid unrecoverable mistakes. Using this function may break other plugins that rely on Lifestream. Blocking travel in a specific direction will block it only via Lifestream. You can still travel manually.".Loc());
 
         ImGuiEx.LineCentered("LifestreamTravelBanAdd", () =>
         {

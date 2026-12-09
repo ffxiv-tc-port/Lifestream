@@ -15,9 +15,6 @@ public static class TabDestinations
 
     public static void Draw()
     {
-        ImGuiEx.TextWrapped("Save named map positions and travel to them with \"/li goto <name>\". Lifestream picks the closest travel point to the saved position - including city aethernet shards, not just the main aetheryte - then walks the rest via vnavmesh. If vnavmesh is not installed, the point is flagged on the map instead. This is teleport + navigation, not position writing.".Loc());
-        ImGui.Separator();
-
         ImGui.SetNextItemWidth(200f.Scale());
         ImGui.InputTextWithHint("##newDestName", "Name".Loc(), ref NewName, 64);
         ImGui.SameLine();
@@ -35,6 +32,7 @@ public static class TabDestinations
                 EzConfig.Save();
             }
         }
+        ImGuiEx.HelpMarker("Save named map positions and travel to them with \"/li goto <name>\". Lifestream picks the closest travel point to the saved position - including city aethernet shards, not just the main aetheryte - then walks the rest via vnavmesh. If vnavmesh is not installed, the point is flagged on the map instead. This is teleport + navigation, not position writing.".Loc());
 
         if(C.CustomDestinations.Count == 0)
         {
