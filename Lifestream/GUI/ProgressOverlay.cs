@@ -68,7 +68,7 @@ public class ProgressOverlay : Window
         {
             percent = 1f - (float)P.FollowPath.Waypoints.Count / (float)P.FollowPath.MaxWaypoints;
             col = GradientColor.Get(EColor.Red, EColor.Violet);
-            overlay = $"Lifestream Movement: {P.FollowPath.MaxWaypoints - P.FollowPath.Waypoints.Count}/{P.FollowPath.MaxWaypoints}";
+            overlay = $"{"Lifestream Movement:".Loc()} {P.FollowPath.MaxWaypoints - P.FollowPath.Waypoints.Count}/{P.FollowPath.MaxWaypoints}";
             if(Splatoon.IsConnected())
             {
                 // 這裡擲出的例外會被 Dalamud 鎖進「錯誤視窗」狀態,讓整條進度條永久消失
@@ -93,7 +93,7 @@ public class ProgressOverlay : Window
         {
             percent = 1f - (float)P.TaskManager.NumQueuedTasks / (float)P.TaskManager.MaxTasks;
             col = EColor.Violet;
-            overlay = $"Lifestream Progress: {P.TaskManager.MaxTasks - P.TaskManager.NumQueuedTasks}/{P.TaskManager.MaxTasks}";
+            overlay = $"{"Lifestream Progress:".Loc()} {P.TaskManager.MaxTasks - P.TaskManager.NumQueuedTasks}/{P.TaskManager.MaxTasks}";
         }
         ImGui.PushStyleColor(ImGuiCol.PlotHistogram, col);
         ImGui.ProgressBar(percent, new(ImGui.GetContentRegionAvail().X, 20), overlay);
