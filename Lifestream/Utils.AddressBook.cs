@@ -1,0 +1,187 @@
+using ECommons.ExcelServices;
+using ECommons.GameHelpers;
+using FFXIVClientStructs.FFXIV.Client.Game;
+using Lifestream.Data;
+using Lifestream.Enums;
+using Lifestream.GUI;
+using Lifestream.Systems.Residential;
+using Lifestream.Tasks.CrossDC;
+using System.Text.RegularExpressions;
+
+namespace Lifestream;
+
+internal static unsafe partial class Utils
+{
+    public static bool TryParseAddressBookEntry(string s, out AddressBookEntry entry, bool retry = false)
+    {
+        entry = null;
+        var worlds = AddressBookWorldAlternation();
+        var cities = AddressBookRules.CityAlternation(LocalizedResidentialNames().Select(x => x.Name));
+        foreach(var pattern in AddressBookRules.Patterns)
+        {
+            var regex = AddressBookRules.Expand(pattern.Template, worlds, cities);
+            PluginLog.Debug($"Testing vs: {regex}");
+            var result = Regex.Match(s, regex, RegexOptions.IgnoreCase);
+            if(result.Success)
+            {
+                PluginLog.Debug($"→Success: {result.Groups.Values.Select(x => x.Value).Skip(1).Print()}");
+                entry = BuildAddressBookEntry(result.Groups[1].Value, result.Groups[2].Value, result.Groups[pattern.WardGroup].Value, result.Groups[pattern.NumberGroup].Value, pattern.IsApartment, pattern.IsSubdivision);
+                if(entry != null) return true;
+            }
+        }
+        if(!retry)
+        {
+            if(TryParseAddressBookEntry(Player.CurrentWorld + ", " + s, out entry, true))
+            {
+                return entry != null;
+            }
+        }
+        return entry != null;
+    }
+
+    public static string ReplaceAddressBookRegex(string str)
+        => AddressBookRules.Expand(str, AddressBookWorldAlternation(), AddressBookRules.CityAlternation(LocalizedResidentialNames().Select(x => x.Name)));
+
+    private static string AddressBookWorldAlternation() => PublicWorlds.Get().Select(x => x.Name.ToString()).Join("|") + "|[a-z]{3,30}";
+
+    /// <summary>
+    /// 住宅區在目前用戶端語言的地名（PlaceName）。每次現讀：本檔的 static 初始式先於 Utils.cs 執行，不可在初始式讀那邊的對照表。
+    /// </summary>
+    private static IEnumerable<(ResidentialAetheryteKind Kind, string Name)> LocalizedResidentialNames()
+    {
+        foreach(var kind in Enum.GetValues<ResidentialAetheryteKind>())
+        {
+            var name = kind.GetName();
+            if(!string.IsNullOrWhiteSpace(name)) yield return (kind, name);
+        }
+    }
+
+    public static AddressBookEntry BuildAddressBookEntry(string worldStr, string cityStr, string wardNum, string plotApartmentNum, bool isApartment, bool isSubdivision, string name = null)
+    {
+        var world = ExcelWorldHelper.Get(worldStr, true);
+        if(world == null)
+        {
+            foreach(var x in PublicWorlds.Get())
+            {
+                if(x.Name.ToString().StartsWith(worldStr, StringComparison.OrdinalIgnoreCase))
+                {
+                    world = x;
+                    break;
+                }
+            }
+        }
+        if(world == null) return null;
+        var city = ParseResidentialAetheryteKind(cityStr);
+        if(city == null) return null;
+        if(int.TryParse(wardNum, out var ward) && int.TryParse(plotApartmentNum, out var plot))
+        {
+            var entry = new AddressBookEntry()
+            {
+                City = city.Value,
+                World = (int)world?.RowId,
+                PropertyType = isApartment ? PropertyType.Apartment : PropertyType.House,
+                Ward = ward,
+                Apartment = plot,
+                Plot = plot,
+                ApartmentSubdivision = isSubdivision,
+            };
+            if(name != null) entry.Name = name;
+            return entry;
+        }
+        return null;
+    }
+
+    public static ResidentialAetheryteKind? ParseResidentialAetheryteKind(string s)
+        => AddressBookRules.ParseCity(s, LocalizedResidentialNames());
+
+    public static bool IsHere(this AddressBookEntry entry)
+    {
+        // 絕不從這裡擲例外：本方法在通訊錄分頁的每幀繪製路徑上，
+        // 擲出去會跳過 BeginTabBar／BeginTabItem／BeginChild 的收尾，分頁每幀畫到一半就斷掉。
+        var h = HousingManager.Instance();
+        if(h == null) return false;
+        var player = Player.Object;
+        if(player == null) return false; // 登入畫面、角色選擇或切換區域中
+        if(entry.World != player.CurrentWorld.RowId) return false;
+        if(h->GetCurrentWard() != entry.Ward - 1) return false;
+        if(Utils.GetResidentialAetheryteByTerritoryType(P.Territory) != entry.City) return false;
+        if(entry.PropertyType == PropertyType.House)
+        {
+            return h->GetCurrentPlot() == entry.Plot - 1;
+        }
+        if(entry.PropertyType == PropertyType.Apartment)
+        {
+            if(entry.ApartmentSubdivision && h->GetCurrentDivision() != 2) return false;
+            return entry.Apartment == h->GetCurrentRoom();
+        }
+        return false;
+    }
+
+    public static bool IsQuickTravelAvailable(this AddressBookEntry entry)
+    {
+        if(S.Data.ResidentialAethernet.HousingData.Data.SafeSelect(entry.City.GetResidentialTerritory())?.SafeSelect(entry.Ward - 1)?.AethernetID.EqualsAny(ResidentialAethernet.StartingAetherytes) != false) return false;
+        var h = HousingManager.Instance();
+        return h != null && entry.City.GetResidentialTerritory() == P.Territory && Player.Available && h->GetCurrentWard() == entry.Ward - 1 && S.Data.ResidentialAethernet.ActiveAetheryte != null && entry.World == Player.Object.CurrentWorld.RowId;
+    }
+
+    public static void GoTo(this AddressBookEntry entry)
+    {
+        if(!Player.Available)
+        {
+            Notify.Error($"Can not travel while character is not available");
+            return;
+        }
+        if(!S.Data.DataStore.DCWorlds.Contains(ExcelWorldHelper.GetName(entry.World)) && !S.Data.DataStore.Worlds.Contains(ExcelWorldHelper.GetName(entry.World)))
+        {
+            Notify.Error($"Can not travel to {ExcelWorldHelper.GetName(entry.World)}");
+            return;
+        }
+        if(entry.IsQuickTravelAvailable())
+        {
+            if(entry.PropertyType == PropertyType.House)
+            {
+                TaskTpAndGoToWard.EnqueueFromResidentialAetheryte(entry.City, entry.Plot - 1, false, default, false);
+            }
+            else if(entry.PropertyType == PropertyType.Apartment)
+            {
+                TaskTpAndGoToWard.EnqueueFromResidentialAetheryte(entry.City, entry.Apartment - 1, true, entry.ApartmentSubdivision, false);
+            }
+        }
+        else
+        {
+            if(entry.PropertyType == PropertyType.House)
+            {
+                TaskTpAndGoToWard.Enqueue(ExcelWorldHelper.GetName(entry.World), entry.City, entry.Ward, entry.Plot - 1, false, default);
+            }
+            else if(entry.PropertyType == PropertyType.Apartment)
+            {
+                TaskTpAndGoToWard.Enqueue(ExcelWorldHelper.GetName(entry.World), entry.City, entry.Ward, entry.Apartment - 1, true, entry.ApartmentSubdivision);
+            }
+        }
+    }
+
+    public static string GetAutoName(this AddressBookEntry entry)
+    {
+        var builder = new StringBuilder();
+        builder.Append(ExcelWorldHelper.GetName(entry.World));
+        builder.Append(", ");
+        builder.Append(TabAddressBook.ResidentialNames.SafeSelect(entry.City) ?? "???");
+        builder.Append(", Ward ");
+        builder.Append(entry.Ward);
+        if(entry.PropertyType == PropertyType.House)
+        {
+            builder.Append(", Plot ");
+            builder.Append(entry.Plot);
+        }
+        if(entry.PropertyType == PropertyType.Apartment)
+        {
+            builder.Append(", Apartment ");
+            builder.Append(entry.Apartment);
+            if(entry.ApartmentSubdivision)
+            {
+                builder.Append(" (subdivision)");
+            }
+        }
+        return builder.ToString();
+    }
+}

@@ -52,13 +52,19 @@ public static unsafe class TaskPropertyShortcut
         {
             if(propertyType == PropertyType.Auto)
             {
+                var found = false;
                 foreach(var x in C.PropertyPrio)
                 {
                     if(x.Enabled)
                     {
-                        if(ExecuteByPropertyType(x.Type, mode, innIndex, enterApartment)) break;
+                        if(ExecuteByPropertyType(x.Type, mode, innIndex, enterApartment))
+                        {
+                            found = true;
+                            break;
+                        }
                     }
                 }
+                if(!found) Fail("找不到可前往的住處：「/li auto」指令優先順序裡已勾選的項目，這個角色都沒有（或一項都沒勾）。");
             }
             else if(propertyType == PropertyType.Home)
             {
@@ -68,7 +74,7 @@ public static unsafe class TaskPropertyShortcut
                 }
                 else
                 {
-                    DuoLog.Error("Could not find private house");
+                    Fail("Could not find private house");
                 }
             }
             else if(propertyType == PropertyType.FC)
@@ -79,7 +85,7 @@ public static unsafe class TaskPropertyShortcut
                 }
                 else
                 {
-                    DuoLog.Error("Could not find free company house");
+                    Fail("Could not find free company house");
                 }
             }
             else if(propertyType == PropertyType.Shared_Estate)
@@ -92,7 +98,7 @@ public static unsafe class TaskPropertyShortcut
                 }
                 else
                 {
-                    DuoLog.Error("Could not find shared estate");
+                    Fail("Could not find shared estate");
                 }
             }
             else if(propertyType == PropertyType.Apartment)
@@ -103,7 +109,7 @@ public static unsafe class TaskPropertyShortcut
                 }
                 else
                 {
-                    DuoLog.Error("Could not find apartment");
+                    Fail("Could not find apartment");
                 }
             }
             else if(propertyType == PropertyType.Inn)
@@ -111,6 +117,13 @@ public static unsafe class TaskPropertyShortcut
                 EnqueueGoToInn(innIndex);
             }
         }, "ReturnToHomeTask");
+    }
+
+    // 這些失敗不中止佇列（沿用既有行為），所以要另外讓抵達哨兵閉嘴。
+    private static void Fail(string message)
+    {
+        DuoLog.Error(message);
+        TaskAnnounceArrival.MarkChainFailed(message);
     }
 
     private static bool ExecuteByPropertyType(PropertyType type, HouseEnterMode? mode, int? innIndex, bool? enterApartment)
@@ -147,17 +160,21 @@ public static unsafe class TaskPropertyShortcut
 
     private static void ExecuteTpAndPathfind(uint id, HousePathData data, HouseEnterMode? mode = null, bool workshop = false) => ExecuteTpAndPathfind(id, 0, data, mode, workshop);
 
-    private static void ExecuteTpAndPathfind(uint id, uint subIndex, HousePathData data, HouseEnterMode? mode = null, bool workshop = false)
+    // teleport=false：人已經在那塊地前（例：好友房屋傳送剛抵達），只排走到門口／進門那段。
+    internal static void ExecuteTpAndPathfind(uint id, uint subIndex, HousePathData data, HouseEnterMode? mode = null, bool workshop = false, bool teleport = true)
     {
         mode ??= data?.GetHouseEnterMode() ?? HouseEnterMode.None;
         if(workshop) mode = HouseEnterMode.Enter_house;
-        PluginLog.Information($"id={id}, data={data}, mode={mode}, cnt={data?.PathToEntrance.Count}");
+        PluginLog.Information($"id={id}, data={data}, mode={mode}, cnt={data?.PathToEntrance.Count}, teleport={teleport}");
         P.TaskManager.BeginStack();
         try
         {
-            P.TaskManager.Enqueue(() => WorldChange.ExecuteTPToAethernetDestination(id, subIndex), $"ExecuteTPToAethernetDestination{id}, {subIndex}");
-            P.TaskManager.Enqueue(() => !IsScreenReady(), "IsScreenNotReady");
-            P.TaskManager.Enqueue(() => IsScreenReady() && Player.Interactable, "IsScreenReady and Interactable");
+            if(teleport)
+            {
+                P.TaskManager.Enqueue(() => WorldChange.ExecuteTPToAethernetDestination(id, subIndex), $"ExecuteTPToAethernetDestination{id}, {subIndex}");
+                P.TaskManager.Enqueue(() => !IsScreenReady(), "IsScreenNotReady");
+                P.TaskManager.Enqueue(() => IsScreenReady() && Player.Interactable, "IsScreenReady and Interactable");
+            }
             if(data != null && data.PathToEntrance.Count != 0 && mode.EqualsAny(HouseEnterMode.Walk_to_door, HouseEnterMode.Enter_house))
             {
                 P.TaskManager.Enqueue(() =>
@@ -255,12 +272,12 @@ public static unsafe class TaskPropertyShortcut
             });
             P.TaskManager.Enqueue(() => !IsScreenReady(), "Wait for Screen Not Ready");
             P.TaskManager.Enqueue(() => IsScreenReady() && Player.Interactable, "Wait for Screen Ready");
-            P.TaskManager.Enqueue(() => TaskMoveToHouse.UseSprint(false), "Use Sprint");
+            P.TaskManager.Enqueue(() => TaskMoveToHouse.UseSprint(false, TaskMoveToHouse.PathLength(data.Path)), "Use Sprint");
             P.TaskManager.Enqueue(() => P.FollowPath.Move([.. data.Path], true), $"Move to: {data.Path.Print()}");
             P.TaskManager.Enqueue(() => P.FollowPath.Waypoints.Count == 0, "Wait until movement completes");
             P.TaskManager.Enqueue(() =>
             {
-                var obj = Svc.Objects.FirstOrDefault(x => x.DataId.EqualsAny(InnNpc) && x.ObjectKind == ObjectKind.EventNpc && x.IsTargetable && Vector3.Distance(x.Position, Player.Position) < 10f);
+                var obj = Svc.Objects.FirstOrDefault(x => x.BaseId.EqualsAny(InnNpc) && x.ObjectKind == ObjectKind.EventNpc && x.IsTargetable && Vector3.Distance(x.Position, Player.Position) < 10f);
                 if(obj == null) return false;
                 if(!Utils.DismountIfNeeded()) return false;
                 if(obj.IsTarget())
@@ -282,15 +299,22 @@ public static unsafe class TaskPropertyShortcut
             }, "Interact with Inn NPC");
             P.TaskManager.Enqueue(() =>
             {
-                if(TryGetAddonMaster<AddonMaster.Talk>(out var talk))
+                // Talk 走艦隊 15 幀政策(與 Framework_Update 那一站共用同一把 key,同幀不會點兩次),並先過 IsAddonReady。
+                if(IPC.TextAdvanceManager.MayClickTalk && TryGetAddonMaster<AddonMaster.Talk>(out var talk) && talk.IsAddonReady
+                    && AddonPressGuard.TryPressOnce("Talk", talk.Base, "PropertyShortcut.InnTalk", escapeIsRoutine: true))
                 {
                     talk.Click();
                 }
-                var obj = Svc.Objects.FirstOrDefault(x => x.DataId.EqualsAny(InnNpc) && x.ObjectKind == ObjectKind.EventNpc && x.IsTargetable && Vector3.Distance(x.Position, Player.Position) < 10f);
+                var obj = Svc.Objects.FirstOrDefault(x => x.BaseId.EqualsAny(InnNpc) && x.ObjectKind == ObjectKind.EventNpc && x.IsTargetable && Vector3.Distance(x.Position, Player.Position) < 10f);
                 if(obj == null) return false;
-                if(obj.IsTarget() && TryGetAddonMaster<AddonMaster.SelectString>(out var m))
+                // TryGetAddonMaster 回的是任何已載入的實例,不看 LoadedState/IsVisible ⇒ 還要 IsAddonReady:
+                //    對尚未就緒的 SelectString 讀 PopupMenu 的項目、再送 Select 是攔不到的 AccessViolation;
+                //    AddonPressGuard 擋得住「同一扇窗按過再按」,擋不住「這扇窗根本還沒就緒」—— 兩道都要。
+                if(obj.IsTarget() && TryGetAddonMaster<AddonMaster.SelectString>(out var m) && m.IsAddonReady)
                 {
-                    if(m.Entries.Length > 2 && EzThrottler.Throttle("SelectRetireInn", 5000))
+                    // 讀到 U+FFFD ＝ 選單記憶體正在變動(多半是上一發選擇之後正在關閉),這一幀不碰。
+                    if(AddonPressGuard.AnyTextUnstable("SelectString", m.Entries.Select(x => x.Text))) return false;
+                    if(m.Entries.Length > 2 && EzThrottler.Throttle("SelectRetireInn", 5000) && AddonPressGuard.TryPressOnce("SelectString", m.Base, "SelectRetireInn", paramKey: "0"))
                     {
                         m.Entries[0].Select();
                         return true;
@@ -301,7 +325,8 @@ public static unsafe class TaskPropertyShortcut
             P.TaskManager.Enqueue(() =>
             {
                 if(!IsScreenReady()) return true;
-                if(TryGetAddonMaster<AddonMaster.Talk>(out var talk))
+                if(IPC.TextAdvanceManager.MayClickTalk && TryGetAddonMaster<AddonMaster.Talk>(out var talk) && talk.IsAddonReady
+                    && AddonPressGuard.TryPressOnce("Talk", talk.Base, "PropertyShortcut.SkipTalk", escapeIsRoutine: true))
                 {
                     talk.Click();
                 }
@@ -321,7 +346,12 @@ public static unsafe class TaskPropertyShortcut
     {
         enterApartment ??= C.EnterMyApartment;
         var a = GetApartmentAetheryteID();
-        var nextToMyApt = AgentHUD.Instance()->MapMarkers.Any(x => x.IconId.EqualsAny(60790u, 60792u) && Vector3.Distance(Player.Position, x.Position) < 50f) && Svc.Objects.Any(x => x.DataId == 2007402 && Vector3.Distance(x.Position, Player.Position) < 20f);
+        // AgentHUD 取得器合法回 null。拿不到就當作「人不在自己的公寓旁邊」——
+        // 那是保守的一邊:會照常先傳送過去,而不是誤判成已經到了、直接跳過移動。
+        var hud = AgentHUD.Instance();
+        var nextToMyApt = hud != null
+            && hud->MapMarkers.Any(x => x.IconId.EqualsAny(60790u, 60792u) && Vector3.Distance(Player.Position, x.Position) < 50f)
+            && Svc.Objects.Any(x => x.BaseId == 2007402 && Vector3.Distance(x.Position, Player.Position) < 20f);
         P.TaskManager.BeginStack();
         try
         {
@@ -404,10 +434,10 @@ public static unsafe class TaskPropertyShortcut
 
     private static bool ConfirmHouseEntrance()
     {
-        var addon = Utils.GetSpecificYesno(Lang.ConfirmHouseEntrance);
+        var addon = Utils.GetSpecificYesno(Lang.ConfirmHouseEntrance, LegacyMatch.SpacelessEqualsAny);
         if(addon != null)
         {
-            if(IsAddonReady(addon) && EzThrottler.Throttle("SelectYesno"))
+            if(IsAddonReady(addon) && EzThrottler.Throttle("SelectYesno") && AddonPressGuard.TryPressOnce("SelectYesno", addon, nameof(ConfirmHouseEntrance)))
             {
                 new AddonMaster.SelectYesno((nint)addon).Yes();
                 return true;

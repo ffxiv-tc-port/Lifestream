@@ -16,7 +16,7 @@ public static class TaskApproachHousingAetheryte
     {
         P.TaskManager.EnqueueMulti(
             C.WaitForScreenReady ? new(Utils.WaitForScreen) : null,
-            new(() => TaskMoveToHouse.UseSprint(false)),
+            new(() => TaskMoveToHouse.UseSprint(false, ApproachDistance())),
             new(MoveIMP),
             new(WaitUntilArrivesAtIMP),
             new(TargetNearestShard),
@@ -35,7 +35,7 @@ public static class TaskApproachHousingAetheryte
         }
         else if(P.Territory.EqualsAny(ResidentalAreas.Shirogane, ResidentalAreas.The_Lavender_Beds))
         {
-            Chat.ExecuteCommand("/automove on");
+            Movement.AutomoveOwner.On();
         }
     }
 
@@ -47,7 +47,7 @@ public static class TaskApproachHousingAetheryte
         }
         if(P.Territory == ResidentalAreas.The_Lavender_Beds)
         {
-            return Svc.Objects.Any(x => Utils.AethernetShards.Contains(x.DataId) && Vector3.Distance(Player.Object.Position, x.Position) < LavenderIMP.Distance);
+            return Svc.Objects.Any(x => Utils.AethernetShards.Contains(x.BaseId) && Vector3.Distance(Player.Object.Position, x.Position) < LavenderIMP.Distance);
         }
         if(P.Territory == ResidentalAreas.Shirogane)
         {
@@ -58,12 +58,30 @@ public static class TaskApproachHousingAetheryte
 
     //public static bool WaitUntilMovementStopped() => P.FollowPath.Waypoints.Count == 0;
 
+    /// <summary>
+    /// 這段要走的距離（米）：到最近的城內乙太之晶的直線距離，穹頂皓天先繞固定點再過去。
+    /// 找不到乙太之晶回 null（照舊放衝刺）。每次呼叫重查物件表、不保存物件。
+    /// </summary>
+    private static float? ApproachDistance()
+    {
+        if(!Player.Available) return null;
+        var me = Player.Object.Position;
+        Vector3? shard = null;
+        foreach(var x in Svc.Objects)
+        {
+            if(!Utils.AethernetShards.Contains(x.BaseId) || x.ObjectKind != ObjectKind.EventObj) continue;
+            if(shard == null || Vector3.Distance(me, x.Position) < Vector3.Distance(me, shard.Value)) shard = x.Position;
+        }
+        if(shard == null) return null;
+        return TaskMoveToHouse.PathLength(P.Territory.EqualsAny(ResidentalAreas.Empyreum) ? [EmpyreumIMP.Pos, shard.Value] : [shard.Value]);
+    }
+
     public static bool TargetNearestShard()
     {
         if(!Player.Interactable) return false;
         foreach(var x in Svc.Objects.OrderBy(z => Vector3.Distance(Player.Object.Position, z.Position)))
         {
-            if(Utils.AethernetShards.Contains(x.DataId) && x.IsTargetable && x.ObjectKind == ObjectKind.EventObj)
+            if(Utils.AethernetShards.Contains(x.BaseId) && x.IsTargetable && x.ObjectKind == ObjectKind.EventObj)
             {
                 if(EzThrottler.Throttle("TargetNearestShard"))
                 {

@@ -3,21 +3,37 @@ using ECommons.ExcelServices;
 using ECommons.GameHelpers;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using Lifestream.Data;
+using Lifestream.Systems;
+using Lifestream.Systems.TeleportPanel;
 using Lifestream.Tasks.Shortcuts;
 using Lumina.Excel.Sheets;
 using NightmareUI;
+using NightmareUI.ImGuiElements;
 using NightmareUI.PrimaryUI;
 using System.Globalization;
+using TcUiKit;
 using Action = System.Action;
 
 namespace Lifestream.GUI;
 
-internal static unsafe class UISettings
+internal static unsafe partial class UISettings
 {
     private static string AddNew = "";
+
+    /// <summary>「去不了的世界」區塊裡待加入的世界，0 = 還沒選。</summary>
+    private static int AddUnavailableWorld = 0;
+
+    /// <summary>
+    /// 挑世界加進排除清單用。刻意自己開一個而不是用共用單例 <c>WorldSelector.Instance</c>：
+    /// 這裡要列出<b>全部</b>世界(含已經被排除的)，而單例會被別的分頁改設定。
+    /// </summary>
+    private static readonly WorldSelector UnavailableWorldSelector = new("##addunavailableworld")
+    {
+        EmptyName = "Select a world".Loc(),
+    };
     internal static void Draw()
     {
-        NuiTools.ButtonTabs([[new("General", () => Wrapper(DrawGeneral)), new("Overlay", () => Wrapper(DrawOverlay))], [new("Expert", () => Wrapper(DrawExpert)), new("Service Accounts", () => Wrapper(UIServiceAccount.Draw)), new("Travel Block", TabTravelBan.Draw)]]);
+        NuiTools.ButtonTabs("LifestreamSettingsTabs", [[new("General".Loc(), () => Wrapper(DrawGeneral)), new("Overlay".Loc(), () => Wrapper(DrawOverlay)), new("Teleport Panel".Loc(), () => Wrapper(DrawTeleportPanel))], [new("Expert".Loc(), () => Wrapper(DrawExpert)), new("Service Accounts".Loc(), () => Wrapper(UIServiceAccount.Draw)), new("Travel Block".Loc(), TabTravelBan.Draw)]]);
     }
 
     private static void Wrapper(Action action)
@@ -26,443 +42,189 @@ internal static unsafe class UISettings
         action();
     }
 
-    private static void DrawGeneral()
+    /// <summary>
+    /// 傳送面板的設定，以及兩個有帳號風險、預設關閉的進階選項。
+    /// 這兩個選項的說明文字刻意寫得很直白 —— 使用者是在知情的前提下自行承擔風險，
+    /// 所以說明不能含糊。
+    /// </summary>
+    private static void DrawTeleportPanel()
     {
         new NuiBuilder()
-        .Section("Teleport Configuration")
+        .Section("Teleport Panel".Loc())
         .Widget(() =>
         {
-            ImGui.SetNextItemWidth(200f.Scale());
-            ImGuiEx.EnumCombo($"Teleport world change gateway", ref C.WorldChangeAetheryte, Lang.WorldChangeAetherytes);
-            ImGuiEx.HelpMarker($"Where would you like to teleport for world changes");
-            ImGui.Checkbox($"Teleport to specific aethernet destination after world/dc visit", ref C.WorldVisitTPToAethernet);
-            if(C.WorldVisitTPToAethernet)
+            if(ImGui.Button("Open teleport panel".Loc())) S.Gui.TeleportPanelWindow.IsOpen = true;
+            if(TcUi.InfoMarker())
             {
-                ImGui.Indent();
-                ImGui.SetNextItemWidth(250f.Scale());
-                ImGui.InputText("Aethernet destination, as if you'd use in \"/li\" command", ref C.WorldVisitTPTarget, 50);
-                ImGui.Checkbox($"Only teleport from command but not from overlay", ref C.WorldVisitTPOnlyCmd);
-                ImGui.Unindent();
+                using var tip = TcUi.BeginTooltip();
+                ImGui.TextUnformatted("A searchable teleport window with favorites, renames and a map preview. Open it with \"/li panel\".".Loc());
+                ImGui.Spacing();
+                ImGui.TextUnformatted("Favorites and renames are shared with the Lifestream overlay - anything you star here also stars there.".Loc());
             }
-            ImGui.Checkbox($"Add firmament location into Foundation aetheryte", ref C.Firmament);
-            ImGui.Checkbox($"Automatically leave non cross-world party upon changing world", ref C.LeavePartyBeforeWorldChange);
-            ImGui.Checkbox($"Show teleport destination in chat", ref C.DisplayChatTeleport);
-            ImGui.Checkbox($"Show teleport destination in popup notifications", ref C.DisplayPopupNotifications);
-            ImGui.Checkbox("Retry same-world failed world visits", ref C.RetryWorldVisit);
-            ImGui.Indent();
-            ImGui.SetNextItemWidth(100f.Scale());
-            ImGui.InputInt("Interval between retries, seconds##2", ref C.RetryWorldVisitInterval.ValidateRange(1, 120));
             ImGui.SameLine();
-            ImGuiEx.Text("+ up to");
-            ImGui.SameLine();
-            ImGui.SetNextItemWidth(100f.Scale());
-            ImGui.InputInt("seconds##2", ref C.RetryWorldVisitIntervalDelta.ValidateRange(0, 120));
-            ImGuiEx.HelpMarker("To make it appear less bot-like");
-            ImGui.Unindent();
-            //ImGui.Checkbox("Use Return instead of Teleport when possible", ref C.UseReturn);
-            //ImGuiEx.HelpMarker("This includes any IPC calls");
-            ImGui.Checkbox("Enable tray notifications upon travel completion", ref C.EnableNotifications);
-            ImGuiEx.PluginAvailabilityIndicator([new("NotificationMaster")]);
+            if(ImGui.Button($"★ {"Open favorites window".Loc()}")) S.Gui.TeleportFavoritesWindow.IsOpen = true;
+            ImGuiEx.HelpMarker("The favorites window (\"/li fav\") is a separate list where you can put your favorites in your own order and sort them into your own categories. The teleport panel itself is unchanged.".Loc());
+            ImGui.Checkbox("Show map preview".Loc(), ref C.TeleportPanelShowMap);
+            ImGui.Checkbox("Hide city aethernet shards while in a party".Loc(), ref C.TeleportPanelHideAethernetInParty);
         })
-
-        .Section("Shortcuts")
-        .Widget(() =>
-        {
-            ImGui.SetNextItemWidth(200f.Scale());
-            ImGuiEx.EnumCombo("\"/li\" command behavior", ref C.LiCommandBehavior);
-            ImGui.Checkbox("When teleporting to your own apartment, enter inside", ref C.EnterMyApartment);
-            ImGui.SetNextItemWidth(150f.Scale());
-            ImGuiEx.EnumCombo("When teleporting to your/fc house, perform this action", ref C.HouseEnterMode);
-            ImGui.SetNextItemWidth(150f.Scale());
-            if(ImGui.BeginCombo("Preferred Inn", Utils.GetInnNameFromTerritory(C.PreferredInn), ImGuiComboFlags.HeightLarge))
-            {
-                foreach(var x in (uint[])[0, .. TaskPropertyShortcut.InnData.Keys])
-                {
-                    if(ImGui.Selectable(Utils.GetInnNameFromTerritory(x), x == C.PreferredInn)) C.PreferredInn = x;
-                }
-                ImGui.EndCombo();
-            }
-            if(Player.CID != 0)
-            {
-                ImGui.SetNextItemWidth(150f.Scale());
-                var pref = C.PreferredSharedEstates.SafeSelect(Player.CID);
-                var name = pref switch
-                {
-                    (0, 0, 0) => "First available",
-                    (-1, 0, 0) => "Disable",
-                    _ => $"{ExcelTerritoryHelper.GetName((uint)pref.Territory)}, W{pref.Ward}, P{pref.Plot}"
-                };
-                if(ImGui.BeginCombo($"Preferred shared estate for {Player.NameWithWorld}", name))
-                {
-                    foreach(var x in Svc.AetheryteList.Where(x => x.IsSharedHouse))
-                    {
-                        if(ImGui.RadioButton("First available", pref == default))
-                        {
-                            C.PreferredSharedEstates.Remove(Player.CID);
-                        }
-                        if(ImGui.RadioButton("Disable", pref == (-1, 0, 0)))
-                        {
-                            C.PreferredSharedEstates[Player.CID] = (-1, 0, 0);
-                        }
-                        if(ImGui.RadioButton($"{ExcelTerritoryHelper.GetName(x.TerritoryId)}, Ward {x.Ward}, Plot {x.Plot}", pref == ((int)x.TerritoryId, x.Ward, x.Plot)))
-                        {
-                            C.PreferredSharedEstates[Player.CID] = ((int)x.TerritoryId, x.Ward, x.Plot);
-                        }
-                    }
-                    ImGui.EndCombo();
-                }
-            }
-            ImGui.Separator();
-            ImGuiEx.Text("\"/li auto\" command priority:");
-            ImGui.SameLine();
-            if(ImGui.SmallButton("Reset")) C.PropertyPrio.Clear();
-            var dragDrop = Ref<ImGuiEx.RealtimeDragDrop<AutoPropertyData>>.Get(() => new("apddd", x => x.Type.ToString()));
-            C.PropertyPrio.AddRange(Enum.GetValues<TaskPropertyShortcut.PropertyType>().Where(x => x != TaskPropertyShortcut.PropertyType.Auto && !C.PropertyPrio.Any(s => s.Type == x)).Select(x => new AutoPropertyData(false, x)));
-            dragDrop.Begin();
-            for(var i = 0; i < C.PropertyPrio.Count; i++)
-            {
-                var d = C.PropertyPrio[i];
-                ImGui.PushID($"c{i}");
-                dragDrop.NextRow();
-                dragDrop.DrawButtonDummy(d, C.PropertyPrio, i);
-                ImGui.SameLine();
-                ImGui.Checkbox($"{d.Type}", ref d.Enabled);
-                ImGui.PopID();
-            }
-            dragDrop.End();
-            ImGui.Separator();
-        })
-
-        .Section("Map Integration")
-        .Widget(() =>
-        {
-            ImGui.Checkbox("Click Aethernet Shard on map for quick teleport", ref C.UseMapTeleport);
-            ImGui.Checkbox("Only process when next to aetheryte in the same map", ref C.DisableMapClickOtherTerritory);
-        })
-
-        .Section("Command completion")
-        .Widget(() =>
-        {
-            ImGuiEx.Text($"Suggest autocompletion when typing Lifestream commands in chat");
-            ImGui.Checkbox("Enable", ref C.EnableAutoCompletion);
-            ImGui.Checkbox("Display popup window at fixed position", ref C.AutoCompletionFixedWindow);
-            ImGui.Indent();
-            ImGui.SetNextItemWidth(200f.Scale());
-            ImGui.DragFloat2("Position", ref C.AutoCompletionWindowOffset, 1f);
-            ImGuiEx.RadioButtonBool("From bottom", "From top", ref C.AutoCompletionWindowBottom, sameLine: true, inverted: true);
-            ImGuiEx.RadioButtonBool("From right", "From left", ref C.AutoCompletionWindowRight, sameLine: true, inverted: true);
-            ImGui.Unindent();
-        })
-
-        .Section("Cross-Datacenter")
-        .Widget(() =>
-        {
-            ImGui.Checkbox($"Allow travelling to another data center", ref C.AllowDcTransfer);
-            ImGui.Checkbox($"Leave party before switching data center", ref C.LeavePartyBeforeLogout);
-            ImGui.Checkbox($"Teleport to gateway aetheryte before switching data center if not in sanctuary", ref C.TeleportToGatewayBeforeLogout);
-            ImGui.Checkbox($"Teleport to gateway aetheryte after completing data center travel", ref C.DCReturnToGateway);
-            ImGui.Checkbox($"Allow alternative world during DC transfer", ref C.DcvUseAlternativeWorld);
-            ImGuiEx.HelpMarker("If destination world isn't available but some other world on targeted data center is, it will be selected instead. Normal world visit will be enqueued after logging in.");
-            ImGui.Checkbox($"Retry data center transfer if destination world is not available", ref C.EnableDvcRetry);
-            ImGui.Indent();
-            ImGui.SetNextItemWidth(150f.Scale());
-            ImGui.InputInt("Max retries", ref C.MaxDcvRetries.ValidateRange(1, int.MaxValue));
-            ImGui.SetNextItemWidth(150f.Scale());
-            ImGui.InputInt("Interval between retries, seconds", ref C.DcvRetryInterval.ValidateRange(10, 1000));
-            ImGui.Unindent();
-        })
-
-        .Section("Address Book")
-        .Widget(() =>
-        {
-            ImGui.Checkbox($"Disable pathing to a plot", ref C.AddressNoPathing);
-            ImGuiEx.HelpMarker($"You will be left at a closest aetheryte to the ward");
-            ImGui.Checkbox($"Disable entering an apartment", ref C.AddressApartmentNoEntry);
-            ImGuiEx.HelpMarker($"You will be left at an entry confirmation dialogue");
-        })
-
-        .Section("Movement")
-        .Checkbox("Use Mount when auto-moving", () => ref C.UseMount)
-        .Widget(() =>
-        {
-            Dictionary<int, string> mounts = [new KeyValuePair<int, string>(0, "Mount roulette"), .. Svc.Data.GetExcelSheet<Mount>().Where(x => x.Singular != "").ToDictionary(x => (int)x.RowId, x => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(x.Singular.GetText()))];
-            ImGui.SetNextItemWidth(200f);
-            ImGuiEx.Combo("Preferred Mount", ref C.Mount, mounts.Keys, names: mounts);
-        })
-        .Checkbox("Use Sprint when auto-moving", () => ref C.UseSprintPeloton)
-        .Checkbox("Use Peloton when auto-moving", () => ref C.UsePeloton)
-
-        .Section("Character Select Menu")
-        .Checkbox("Enable Data center and World visit from Character Select Menu", () => ref C.AllowDCTravelFromCharaSelect)
-        .Checkbox("Use world visit instead of DC visit to travel to same world on guest DC", () => ref C.UseGuestWorldTravel)
-
-        .Section("Wotsit Integration")
-        .Widget(() =>
-        {
-            var anyChanged = ImGui.Checkbox("Enable Wotsit Integration for teleporting to Aethernet destinations", ref C.WotsitIntegrationEnabled);
-            ImGuiEx.PluginAvailabilityIndicator([new("Dalamud.FindAnything", "Wotsit")]);
-
-            if(C.WotsitIntegrationEnabled)
-            {
-                ImGui.Indent();
-                if(ImGui.Checkbox("Include world select window", ref C.WotsitIntegrationIncludes.WorldSelect))
-                {
-                    anyChanged = true;
-                }
-                if(ImGui.Checkbox("Include auto-teleport to property", ref C.WotsitIntegrationIncludes.PropertyAuto))
-                {
-                    anyChanged = true;
-                }
-                if(ImGui.Checkbox("Include teleport to private estate", ref C.WotsitIntegrationIncludes.PropertyPrivate))
-                {
-                    anyChanged = true;
-                }
-                if(ImGui.Checkbox("Include teleport to free company estate", ref C.WotsitIntegrationIncludes.PropertyFreeCompany))
-                {
-                    anyChanged = true;
-                }
-                if(ImGui.Checkbox("Include teleport to apartment", ref C.WotsitIntegrationIncludes.PropertyApartment))
-                {
-                    anyChanged = true;
-                }
-                if(ImGui.Checkbox("Include teleport to inn room", ref C.WotsitIntegrationIncludes.PropertyInn))
-                {
-                    anyChanged = true;
-                }
-                if(ImGui.Checkbox("Include teleport to grand company", ref C.WotsitIntegrationIncludes.GrandCompany))
-                {
-                    anyChanged = true;
-                }
-                if(ImGui.Checkbox("Include teleport to market board", ref C.WotsitIntegrationIncludes.MarketBoard))
-                {
-                    anyChanged = true;
-                }
-                if(ImGui.Checkbox("Include teleport to island sanctuary", ref C.WotsitIntegrationIncludes.IslandSanctuary))
-                {
-                    anyChanged = true;
-                }
-                if(ImGui.Checkbox("Include auto-teleport to aethernet destinations", ref C.WotsitIntegrationIncludes.AetheryteAethernet))
-                {
-                    anyChanged = true;
-                }
-                if(ImGui.Checkbox("Include address book entries", ref C.WotsitIntegrationIncludes.AddressBook))
-                {
-                    anyChanged = true;
-                }
-                if(ImGui.Checkbox("Include custom aliases", ref C.WotsitIntegrationIncludes.CustomAlias))
-                {
-                    anyChanged = true;
-                }
-                ImGui.Unindent();
-            }
-
-            if(anyChanged)
-            {
-                PluginLog.Debug("Wotsit integration settings changed, re-initializing immediately");
-                S.Ipc.WotsitManager.TryClearWotsit();
-                S.Ipc.WotsitManager.MaybeTryInit(true);
-            }
-        })
-
         .Draw();
-    }
 
-    private static void DrawOverlay()
-    {
         new NuiBuilder()
-        .Section("General Overlay Settings")
+        .Section("Import from DailyRoutines".Loc())
         .Widget(() =>
         {
-            ImGui.Checkbox("Enable Overlay", ref C.Enable);
-            if(C.Enable)
+            var exists = DailyRoutinesImport.Exists;
+            if(ImGuiEx.Button("Import BetterTeleport.json".Loc(), exists))
             {
-                ImGui.Indent();
-                ImGui.Checkbox($"Display Aethernet menu", ref C.ShowAethernet);
-                ImGui.Checkbox($"Display World Visit menu", ref C.ShowWorldVisit);
-                ImGui.Checkbox($"Display Housing Ward buttons", ref C.ShowWards);
-
-                UtilsUI.NextSection();
-
-                ImGui.Checkbox("Fixed Lifestream Overlay position", ref C.FixedPosition);
-                if(C.FixedPosition)
-                {
-                    ImGui.Indent();
-                    ImGui.SetNextItemWidth(200f.Scale());
-                    ImGuiEx.EnumCombo("Horizontal base position", ref C.PosHorizontal);
-                    ImGui.SetNextItemWidth(200f.Scale());
-                    ImGuiEx.EnumCombo("Vertical base position", ref C.PosVertical);
-                    ImGui.SetNextItemWidth(200f.Scale());
-                    ImGui.DragFloat2("Offset", ref C.Offset);
-
-                    ImGui.Unindent();
-                }
-
-                UtilsUI.NextSection();
-
-                ImGui.SetNextItemWidth(100f.Scale());
-                ImGui.InputInt3("Button left/right padding", ref C.ButtonWidthArray[0]);
-                ImGui.SetNextItemWidth(100f.Scale());
-                ImGui.InputInt("Aetheryte button top/bottom padding", ref C.ButtonHeightAetheryte);
-                ImGui.SetNextItemWidth(100f.Scale());
-                ImGui.InputInt("World button top/bottom padding", ref C.ButtonHeightWorld);
-                ImGui.Unindent();
-
-                ImGui.Checkbox("Left-align text on buttons", ref C.LeftAlignButtons);
-                if(C.LeftAlignButtons)
-                {
-                    ImGui.SetNextItemWidth(100f);
-                    ImGui.DragInt("Left padding, spaces", ref C.LeftAlignPadding, 0.1f, 0, 20);
-                }
+                DailyRoutinesImport.Import();
+            }
+            ImGuiEx.HelpMarker("Imports favorites, remarks and custom landing positions from DailyRoutines' BetterTeleport module. Both plugins key this data by aetheryte row id, so it transfers 1:1. Existing entries are never overwritten.".Loc());
+            if(!exists)
+            {
+                ImGuiEx.Text(ImGuiColors.DalamudGrey, $"{"File not found:".Loc()} {DailyRoutinesImport.DefaultPath}");
+            }
+            if(DailyRoutinesImport.LastResult != null)
+            {
+                ImGuiEx.TextWrapped(ImGuiColors.DalamudYellow, DailyRoutinesImport.LastResult);
             }
         })
-
-        .Section("Instance changer")
-        .Checkbox("Enabled", () => ref C.ShowInstanceSwitcher)
-        .Checkbox("Retry on failure", () => ref C.InstanceSwitcherRepeat)
-        .Checkbox("Return to the ground when flying before changing instance", () => ref C.EnableFlydownInstance)
-        .Widget("Display instance number in Server Info Bar", (x) =>
-        {
-            if(ImGui.Checkbox(x, ref C.EnableDtrBar))
-            {
-                S.DtrManager.Refresh();
-            }
-        })
-        .SliderInt(150f, "Extra button height", () => ref C.InstanceButtonHeight, 0, 50)
-        .Widget("Reset Instance Data", (x) =>
-        {
-            if(ImGuiEx.Button(x, C.PublicInstances.Count > 0))
-            {
-                C.PublicInstances.Clear();
-                EzConfig.Save();
-            }
-        })
-
-        .Section("Game Window Integration")
-        .Checkbox($"Hide Lifestream if the following game windows are open", () => ref C.HideAddon)
-        .If(() => C.HideAddon)
-        .Widget(() =>
-        {
-            if(ImGui.BeginTable("HideAddonTable", 2, ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.BordersOuter | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit))
-            {
-                ImGui.TableSetupColumn("col1", ImGuiTableColumnFlags.WidthStretch);
-                ImGui.TableSetupColumn("col2");
-
-                ImGui.TableNextRow();
-                ImGui.TableNextColumn();
-                ImGuiEx.SetNextItemFullWidth();
-                ImGui.InputTextWithHint("##addnew", "Window name... /xldata ai - to find it", ref AddNew, 100);
-                ImGui.TableNextColumn();
-                if(ImGuiEx.IconButton(FontAwesomeIcon.Plus))
-                {
-                    C.HideAddonList.Add(AddNew);
-                    AddNew = "";
-                }
-
-                List<string> focused = [];
-                try
-                {
-                    foreach(var x in RaptureAtkUnitManager.Instance()->FocusedUnitsList.Entries)
-                    {
-                        if(x.Value == null) continue;
-                        focused.Add(x.Value->NameString);
-                    }
-                }
-                catch(Exception e) { e.Log(); }
-
-                if(focused != null)
-                {
-                    foreach(var name in focused)
-                    {
-                        if(name == null) continue;
-                        if(C.HideAddonList.Contains(name)) continue;
-                        ImGui.TableNextRow();
-                        ImGui.TableNextColumn();
-                        ImGuiEx.TextV(EColor.Green, $"Focused: {name}");
-                        ImGui.TableNextColumn();
-                        ImGui.PushID(name);
-                        if(ImGuiEx.IconButton(FontAwesomeIcon.Plus))
-                        {
-                            C.HideAddonList.Add(name);
-                        }
-                        ImGui.PopID();
-                    }
-                }
-
-                ImGui.TableNextRow();
-                ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, 0x88888888);
-                ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg1, 0x88888888);
-                ImGui.TableNextColumn();
-                ImGui.Dummy(new Vector2(5f));
-
-                foreach(var s in C.HideAddonList)
-                {
-                    ImGui.PushID(s);
-                    ImGui.TableNextRow();
-                    ImGui.TableNextColumn();
-                    ImGuiEx.TextV(focused.Contains(s) ? EColor.Green : null, s);
-                    ImGui.TableNextColumn();
-                    if(ImGuiEx.IconButton(FontAwesomeIcon.Trash))
-                    {
-                        new TickScheduler(() => C.HideAddonList.Remove(s));
-                    }
-                    ImGui.PopID();
-                }
-
-                ImGui.EndTable();
-            }
-        })
-        .EndIf()
         .Draw();
 
-        if(C.Hidden.Count > 0)
+        new NuiBuilder()
+        .Section("Custom landing positions".Loc())
+        .Widget(() =>
         {
-            new NuiBuilder()
-            .Section("Hidden Aetherytes")
-            .Widget(() =>
+            ImGuiEx.TextWrapped("You can save a custom landing spot for each aetheryte. After teleporting there, Lifestream will bring you to that spot instead of leaving you at the crystal. Set them from the right-click menu in the teleport panel.".Loc());
+            ImGui.Checkbox("Enable custom landing positions".Loc(), ref C.EnableAetheryteLanding);
+            ImGuiEx.HelpMarker("Off by default. When enabled, the safe route is used: normal teleport, then vnavmesh walks you to the spot. Nothing is written to game memory.".Loc());
+
+            if(C.EnableAetheryteLanding)
             {
-                uint toRem = 0;
-                foreach(var x in C.Hidden)
+                ImGui.Indent();
+                ImGuiEx.TextWrapped(ImGuiColors.DalamudGrey, "Safe mode: teleport + vnavmesh pathfinding. If vnavmesh is not installed the spot is flagged on your map instead.".Loc());
+                ImGui.Dummy(new(5f));
+
+                // 落點離某座城內乙太之光比離剛落地的主水晶近很多時，先搭一段都市傳送網再走完最後一段。
+                // 0 = 關(從主水晶一路走過去)。
+                ImGui.SetNextItemWidth(200f.Scale());
+                ImGui.SliderFloat("Take the aethernet first when it saves at least, yalms".Loc(), ref C.AetheryteLandingRelayGain, 0f, 200f, "%.0f");
+                ImGuiEx.HelpMarker("When your landing spot is much closer to one of the city's aethernet shards than to the aetheryte you teleported to, Lifestream rides the aethernet there first and only walks the last stretch - that is the difference between crossing Solution Nine on foot and a short walk. 0 turns this off and always walks the whole way. Straight-line distance, not path length. Needs vnavmesh; without it the spot is just flagged on the map as before.".Loc());
+                ImGui.Dummy(new(5f));
+
+                ImGui.Checkbox("Use direct position write instead of walking".Loc(), ref C.AetheryteLandingDirectWrite);
+                ImGui.Indent();
+                ImGuiEx.TextWrapped(EColor.RedBright, LocText.MemoryTeleportWarning.Loc());
+                ImGuiEx.TextWrapped(EColor.RedBright, "DailyRoutines, where this feature comes from, keeps its own list of zones with server-side movement-speed detection, and on the CN/TC clients it refuses to position-teleport inside those zones unless the account is premium - that is their own evidence that it is detectable.".Loc());
+                ImGuiEx.TextWrapped(ImGuiColors.DalamudGrey, LocText.MemoryTeleportRefusalNote.Loc());
+                ImGui.Unindent();
+                ImGui.Unindent();
+            }
+
+            if(C.AetheryteLandings.Count > 0)
+            {
+                ImGui.Dummy(new(5f));
+                ImGuiEx.Text($"{"Saved landing positions".Loc()}: {C.AetheryteLandings.Count}");
+                uint toRemove = 0;
+                foreach(var (id, pos) in C.AetheryteLandings)
                 {
-                    ImGuiEx.Text($"{Svc.Data.GetExcelSheet<Aetheryte>().GetRowOrDefault(x)?.AethernetName.ValueNullable?.Name.ToString() ?? x.ToString()}");
+                    var row = Svc.Data.GetExcelSheet<Aetheryte>().GetRowOrDefault(id);
+                    var name = C.Renames.TryGetValue(id, out var rn) && rn != "" ? rn
+                        : row?.PlaceName.ValueNullable?.Name.ToString() is { Length: > 0 } pn ? pn
+                        : row?.AethernetName.ValueNullable?.Name.ToString() is { Length: > 0 } an ? an
+                        : $"#{id}";
+                    ImGuiEx.Text($"{name}  ({pos.X:F1}, {pos.Y:F1}, {pos.Z:F1})");
                     ImGui.SameLine();
-                    if(ImGui.SmallButton($"Delete##{x}"))
-                    {
-                        toRem = x;
-                    }
+                    if(ImGui.SmallButton($"{"Delete".Loc()}##landing{id}")) toRemove = id;
                 }
-                if(toRem > 0)
+                if(toRemove > 0)
                 {
-                    C.Hidden.Remove(toRem);
+                    C.AetheryteLandings.Remove(toRemove);
+                    EzConfig.Save();
                 }
-            })
-            .Draw();
-        }
+            }
+        })
+        .Draw();
+
+        new NuiBuilder()
+        .Section("Teleport to the aethernet shard you are standing on".Loc())
+        .Widget(() =>
+        {
+            ImGuiEx.TextWrapped(EColor.RedBright, SameAethernetRisk.Loc());
+
+            var enabled = C.SameAethernetTeleport;
+            if(ImGui.Checkbox("Allow teleporting to the aethernet shard you are standing on".Loc(), ref enabled))
+            {
+                // 勾選照使用者的選擇保留(失敗也不退回)，原因顯示在下面；修補只在框架執行緒套用與還原。
+                C.SameAethernetTeleport = enabled;
+                EzConfig.Save();
+                if(enabled) _ = Svc.Framework.RunOnFrameworkThread(() => SameAethernetTeleportPatch.Enable());
+                else _ = Svc.Framework.RunOnFrameworkThread(SameAethernetTeleportPatch.Disable);
+            }
+            if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(SameAethernetRisk.Loc());
+            if(TcUi.InfoMarker())
+            {
+                using var tip = TcUi.BeginTooltip();
+                ImGui.TextUnformatted("The game refuses an aethernet teleport when the destination is the shard you are already standing at (\"This is your current location.\"). This option patches that check out, which is useful together with custom landing positions - you can re-teleport to snap back to your saved spot.".Loc());
+                ImGui.Spacing();
+                ImGui.TextUnformatted("The \"you have not attuned to this aetheryte\" check is left untouched. The patch is verified before it is written: each signature must match exactly once inside the game's code, the byte found must be the expected conditional jump, and the refused branch must be the one that shows \"This is your current location.\" - otherwise nothing is patched at all. If another plugin has already patched the same spot, Lifestream leaves it alone. The original bytes are restored when you turn this off or unload the plugin.".Loc());
+            }
+
+            if(SameAethernetTeleportPatch.IsApplied)
+            {
+                ImGuiEx.Text(ImGuiColors.HealerGreen, "Patch active.".Loc());
+            }
+            else if(C.SameAethernetTeleport && SameAethernetTeleportPatch.PatchedElsewhere)
+            {
+                ImGuiEx.TextWrapped(ImGuiColors.DalamudYellow, "Another plugin (for example DailyRoutines) has already patched this spot, so Lifestream leaves it alone and writes nothing. While that plugin keeps its patch on, the game already allows this teleport.".Loc());
+            }
+            else if(C.SameAethernetTeleport && SameAethernetTeleportPatch.NotAppliedReason != null)
+            {
+                ImGuiEx.TextWrapped(EColor.RedBright, $"{"Patch not applied:".Loc()} {SameAethernetTeleportPatch.NotAppliedReason}");
+                ImGuiEx.TextWrapped(ImGuiColors.DalamudGrey, "This usually means the game updated and the signature moved. Nothing was written - the feature is simply off.".Loc());
+            }
+        })
+        .Draw();
     }
+
+    private const string SameAethernetRisk = "WARNING - use at your own risk. This is a memory patch: it rewrites two bytes of the game's code so it stops refusing, and the client then sends a teleport request the unmodified client would never send. How the server reacts to that request is unknown, and it may be treated as illegal client behavior. Off by default.";
+
+    // 坐騎名稱表在執行中不會變（語言不在執行中切換），第一次畫設定頁時建一次。
+    private static Dictionary<int, string> MountNames;
+
+    internal static Dictionary<int, string> BuildMountNames(IEnumerable<Mount> sheet, string rouletteLabel)
+        => [new KeyValuePair<int, string>(0, rouletteLabel), .. sheet.Where(x => x.Singular != "").ToDictionary(x => (int)x.RowId, x => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(x.Singular.GetText()))];
 
     private static void DrawExpert()
     {
         new NuiBuilder()
-        .Section("Expert Settings")
+        .Section("Expert Settings".Loc())
         .Widget(() =>
         {
-            ImGui.Checkbox($"Slow down aetheryte teleporting", ref C.SlowTeleport);
-            ImGuiEx.HelpMarker($"Slows down aethernet teleportation by specified amount.");
+            ImGui.Checkbox("Slow down aetheryte teleporting".Loc(), ref C.SlowTeleport);
+            ImGuiEx.HelpMarker("Slows down aethernet teleportation by specified amount.".Loc());
             if(C.SlowTeleport)
             {
                 ImGui.Indent();
                 ImGui.SetNextItemWidth(200f.Scale());
-                ImGui.DragInt("Teleport delay (ms)", ref C.SlowTeleportThrottle);
+                ImGui.DragInt("Teleport delay (ms)".Loc(), ref C.SlowTeleportThrottle);
                 ImGui.Unindent();
             }
-            ImGuiEx.CheckboxInverted($"Skip waiting until game screen is ready", ref C.WaitForScreenReady);
-            ImGuiEx.HelpMarker($"Enable this option for faster teleports but be careful that you may get stuck.");
-            ImGui.Checkbox($"Hide progress bar", ref C.NoProgressBar);
-            ImGuiEx.HelpMarker($"Hiding progress bar leaves you with no way to stop Lifestream from executing it's tasks.");
-            ImGuiEx.CheckboxInverted($"Don't walk to nearby aetheryte on world change command from greater distance", ref C.WalkToAetheryte);
-            ImGui.Checkbox($"Progress overlay at top of the sreen", ref C.ProgressOverlayToTop);
-            ImGui.Checkbox("Allow custom alias and house alias to override built-in commands", ref C.AllowCustomOverrides);
+            ImGuiEx.CheckboxInverted("Skip waiting until game screen is ready".Loc(), ref C.WaitForScreenReady);
+            ImGuiEx.HelpMarker("Enable this option for faster teleports but be careful that you may get stuck.".Loc());
+            ImGui.Checkbox("Hide progress bar".Loc(), ref C.NoProgressBar);
+            ImGuiEx.HelpMarker("Hiding progress bar leaves you with no way to stop Lifestream from executing it's tasks.".Loc());
+            ImGuiEx.CheckboxInverted("Don't walk to nearby aetheryte on world change command from greater distance".Loc(), ref C.WalkToAetheryte);
+            ImGui.Checkbox("Progress overlay at top of the sreen".Loc(), ref C.ProgressOverlayToTop);
+            if(ImGui.Button("Reset progress bar".Loc()))
+            {
+                C.NoProgressBar = false;
+                ProgressOverlay.ResetOverlay();
+                Notify.Success("Progress bar has been reset.".Loc());
+            }
+            ImGuiEx.HelpMarker("Use this if the progress bar has stopped showing up. It re-enables the bar and re-creates its window, which also clears the error state that Dalamud locks a window into after a drawing error. The bar's position is recalculated from the current screen size every frame, so it can not get stuck off-screen.".Loc());
+            ImGui.Checkbox("Allow custom alias and house alias to override built-in commands".Loc(), ref C.AllowCustomOverrides);
             ImGui.Indent();
-            ImGuiEx.TextWrapped(EColor.RedBright, "Warning! Other plugins may rely on built-in commands. Ensure that it is not the case if you decide to enable this option and override commands.");
+            ImGuiEx.TextWrapped(EColor.RedBright, "Warning! Other plugins may rely on built-in commands. Ensure that it is not the case if you decide to enable this option and override commands.".Loc());
             ImGui.Unindent();
         })
         .Draw();
