@@ -338,11 +338,7 @@ public class TeleportFavoritesWindow : Window
             uint toRemove = 0;
             foreach(var id in notAttuned)
             {
-                var row = sheet.GetRowOrDefault(id);
-                var name = C.Renames.TryGetValue(id, out var rn) && rn != "" ? rn
-                    : row?.PlaceName.ValueNullable?.Name.ToString() is { Length: > 0 } pn ? pn
-                    : row?.AethernetName.ValueNullable?.Name.ToString() is { Length: > 0 } an ? an
-                    : $"#{id}";
+                var name = C.Renames.TryGetValue(id, out var rn) && rn != "" ? rn : Systems.TravelDiag.AetheryteName(id);
                 ImGuiEx.Text(ImGuiColors.DalamudGrey3, $"? {name}");
                 ImGui.SameLine();
                 if(ImGuiEx.SmallButton($"{"Remove".Loc()}##fav{id}", ImGuiEx.Ctrl)) toRemove = id;

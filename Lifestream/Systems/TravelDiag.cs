@@ -46,6 +46,7 @@ internal static class TravelDiag
     private static string Describe(Mark mark)
         => mark == null ? "（這次載入後沒有）" : $"{mark.What}（{(Environment.TickCount64 - mark.At) / 1000.0:F1} 秒前）";
 
+    /// <summary>主水晶用 <c>PlaceName</c>、城內乙太之光用 <c>AethernetName</c>,兩個都空(台服未實裝的列)就退回 <c>#id</c>——寧可給 id 也不要給空字串。</summary>
     internal static string AetheryteName(uint id)
     {
         var row = Svc.Data.GetExcelSheet<AetheryteSheet>().GetRowOrDefault(id);

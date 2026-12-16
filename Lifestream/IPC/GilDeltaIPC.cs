@@ -100,16 +100,9 @@ internal static class GilDeltaIPC
         PluginLog.Information($"[GilDelta] {message} 本次遊戲不再重複這行。");
     }
 
-    /// <summary>
-    /// 目的地名。主水晶用 <c>PlaceName</c>、城內乙太之光用 <c>AethernetName</c>,
-    /// 兩個都空(台服未實裝的列)就退回 <c>#id</c>——寧可給 id 也不要給空字串。
-    /// </summary>
     private static string DescribeDestination(uint aetheryteId, uint subIndex)
     {
-        var row = Svc.Data.GetExcelSheet<Aetheryte>().GetRowOrDefault(aetheryteId);
-        var name = row?.PlaceName.ValueNullable?.Name.ToString() is { Length: > 0 } pn ? pn
-            : row?.AethernetName.ValueNullable?.Name.ToString() is { Length: > 0 } an ? an
-            : $"#{aetheryteId}";
+        var name = Systems.TravelDiag.AetheryteName(aetheryteId);
         return subIndex == 0 ? name : $"{name} #{subIndex}";
     }
 }

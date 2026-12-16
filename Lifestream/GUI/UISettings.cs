@@ -127,11 +127,7 @@ internal static unsafe partial class UISettings
                 uint toRemove = 0;
                 foreach(var (id, pos) in C.AetheryteLandings)
                 {
-                    var row = Svc.Data.GetExcelSheet<Aetheryte>().GetRowOrDefault(id);
-                    var name = C.Renames.TryGetValue(id, out var rn) && rn != "" ? rn
-                        : row?.PlaceName.ValueNullable?.Name.ToString() is { Length: > 0 } pn ? pn
-                        : row?.AethernetName.ValueNullable?.Name.ToString() is { Length: > 0 } an ? an
-                        : $"#{id}";
+                    var name = C.Renames.TryGetValue(id, out var rn) && rn != "" ? rn : TravelDiag.AetheryteName(id);
                     ImGuiEx.Text($"{name}  ({pos.X:F1}, {pos.Y:F1}, {pos.Z:F1})");
                     ImGui.SameLine();
                     if(ImGui.SmallButton($"{"Delete".Loc()}##landing{id}")) toRemove = id;
