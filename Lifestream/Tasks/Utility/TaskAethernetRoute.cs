@@ -1,3 +1,4 @@
+using ECommons.Automation.NeoTaskManager;
 using ECommons.Automation.NeoTaskManager.Tasks;
 using ECommons.GameHelpers;
 using Lifestream.Schedulers;
@@ -117,15 +118,7 @@ internal static class TaskAethernetRoute
                 {
                     if(Utils.IsActiveAetheryteInNetwork(root, shard.ID))
                     {
-                        P.TaskManager.InsertMulti(
-                            new(WorldChange.InteractWithTargetedAetheryte),
-                            // 走到的可能是主水晶,也可能是城內乙太之光(子節點)——兩者互動後開的視窗不一樣,
-                            // 子節點沒有「乙太網」那一層選單,直接排 SelectAethernet 會「走到了、互動了、卻不選目標」,
-                            // 所以用會看實際視窗決定的版本。
-                            new(WorldChange.SelectAethernetIfNeeded),
-                            new DelayTask(C.SlowTeleport ? C.SlowTeleportThrottle : 0),
-                            new(() => WorldChange.TeleportToAethernetDestination(shard.Name), nameof(WorldChange.TeleportToAethernetDestination))
-                            );
+                        P.TaskManager.InsertMulti(InteractAndTeleportTo(shard));
                     }
                     else
                     {
@@ -239,7 +232,7 @@ internal static class TaskAethernetRoute
     /// </summary>
     internal static void InsertMasterAetheryteFallback(TinyAetheryte root, TinyAetheryte shard)
     {
-        P.TaskManager.InsertMulti(
+        P.TaskManager.InsertMulti([
             new(() =>
             {
                 if(Svc.ClientState.TerritoryType != root.TerritoryType
@@ -268,15 +261,22 @@ internal static class TaskAethernetRoute
                         );
                 }
             }, "FallbackConditionalLockonTask"),
-            new(WorldChange.InteractWithTargetedAetheryte),
-            // 這條退路鎖定的是主水晶(TargetReachableMasterAetheryte 只認 IsAetheryte=true),照理一定有
-            // 「乙太網」選單;仍然用會看實際視窗的版本,是因為它在主水晶情境下行為完全相同,
-            // 而萬一鎖到的不是主水晶就不會靜默卡死,還會把當下的選單內容寫進 log。
-            new(WorldChange.SelectAethernetIfNeeded),
-            new DelayTask(C.SlowTeleport ? C.SlowTeleportThrottle : 0),
-            new(() => WorldChange.TeleportToAethernetDestination(shard.Name), nameof(WorldChange.TeleportToAethernetDestination))
-            );
+            ..InteractAndTeleportTo(shard)
+            ]);
     }
+
+    /// <summary>
+    /// 互動 → 選單 → 選目的地。用會看實際視窗的 <c>SelectAethernetIfNeeded</c>:城內乙太之光(子節點)沒有
+    /// 「乙太網」那層選單,固定排 <c>SelectAethernet</c> 會「互動了卻不選目標」;主水晶上兩者行為相同,
+    /// 鎖錯對象時還會把當下選單寫進 log。
+    /// </summary>
+    private static TaskManagerTask[] InteractAndTeleportTo(TinyAetheryte shard) =>
+    [
+        new(WorldChange.InteractWithTargetedAetheryte),
+        new(WorldChange.SelectAethernetIfNeeded),
+        new DelayTask(C.SlowTeleport ? C.SlowTeleportThrottle : 0),
+        new(() => WorldChange.TeleportToAethernetDestination(shard.Name), nameof(WorldChange.TeleportToAethernetDestination)),
+    ];
 
     /// <summary>
     /// 只比水平距離。<see cref="TinyAetheryte.Position"/> 本身就是 <see cref="Vector2"/>(沒有 Y),
