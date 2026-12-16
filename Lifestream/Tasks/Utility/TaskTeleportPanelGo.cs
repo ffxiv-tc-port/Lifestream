@@ -160,7 +160,7 @@ public static unsafe partial class TaskTeleportPanelGo
             // 進去是一整段區域轉場。⚠️ 這一步刻意讓逾時中止整條佇列：沒到對的區域就開始找乙太之光，
             // 會在錯的地圖上鎖定錯的東西然後對它開選單。
             P.TaskManager.Enqueue(
-                () => P.Territory == entry.Territory && Player.Interactable && !Svc.Condition[ConditionFlag.BetweenAreas],
+                () => HasArrived(entry),
                 "TeleportPanelWaitGatewayArrival", new(timeLimitMS: 120000));
             P.TaskManager.Enqueue(Utils.WaitForScreen);
         }
@@ -234,6 +234,10 @@ public static unsafe partial class TaskTeleportPanelGo
 
     private static bool IsRefusedAsSamePlace(TeleportPanelEntry entry)
         => !entry.IsAetheryte && !SameAethernetTeleportPatch.GameAllowsSamePlace && IsStandingAt(entry);
+
+    /// <summary>傳送後的抵達閘門：在目的區域、角色可互動、不在區域轉場中。</summary>
+    private static bool HasArrived(TeleportPanelEntry entry)
+        => P.Territory == entry.Territory && Player.Interactable && !Svc.Condition[ConditionFlag.BetweenAreas];
 
     /// <summary><see cref="EnqueueCore"/> 只出警告、什麼都不排的那個情況：遊戲會拒絕傳送到同一處，又沒有啟用中的自訂落點。</summary>
     internal static bool IsAlreadyThereNoOp(TeleportPanelEntry entry)

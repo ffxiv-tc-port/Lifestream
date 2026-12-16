@@ -23,7 +23,7 @@ public static unsafe partial class TaskTeleportPanelGo
         // 到了對的區域、能動了，才開始處理落點。逾時中止整條佇列：
         // 沒到對的地圖就開始導航(或更糟，直接寫座標)會在錯的地方亂跑。
         P.TaskManager.Enqueue(
-            () => P.Territory == entry.Territory && Player.Interactable && !Svc.Condition[ConditionFlag.BetweenAreas],
+            () => HasArrived(entry),
             "TeleportPanelWaitArrival", new(timeLimitMS: 120000));
         P.TaskManager.Enqueue(Utils.WaitForScreen);
 
@@ -132,7 +132,7 @@ public static unsafe partial class TaskTeleportPanelGo
         // 有沒有真的成功(選單沒開、被打斷、逾時)，人都還在同一個區域裡，接下來照樣走得到落點 ——
         // 逾時即中止會把走路那段一起清掉。
         P.TaskManager.Enqueue(
-            () => P.Territory == entry.Territory && Player.Interactable && !Svc.Condition[ConditionFlag.BetweenAreas],
+            () => HasArrived(entry),
             "TeleportPanelLandingRelayWaitArrival", new(timeLimitMS: 120000, abortOnTimeout: false));
         P.TaskManager.Enqueue(() =>
         {
