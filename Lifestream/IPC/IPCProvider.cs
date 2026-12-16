@@ -440,41 +440,21 @@ public partial class IPCProvider
 
     [EzIPC]
     public bool TeleportToFC()
-        => IpcFrameworkGate.Get(nameof(TeleportToFC), () => TeleportToFCCore(), false);
-
-    private bool TeleportToFCCore()
-    {
-        if(!P.TaskManager.IsBusy)
-        {
-            TaskPropertyShortcut.Enqueue(TaskPropertyShortcut.PropertyType.FC);
-            return true;
-        }
-        return false;
-    }
+        => IpcFrameworkGate.Get(nameof(TeleportToFC), () => TeleportToPropertyCore(TaskPropertyShortcut.PropertyType.FC), false);
 
     [EzIPC]
     public bool TeleportToHome()
-        => IpcFrameworkGate.Get(nameof(TeleportToHome), () => TeleportToHomeCore(), false);
-
-    private bool TeleportToHomeCore()
-    {
-        if(!P.TaskManager.IsBusy)
-        {
-            TaskPropertyShortcut.Enqueue(TaskPropertyShortcut.PropertyType.Home);
-            return true;
-        }
-        return false;
-    }
+        => IpcFrameworkGate.Get(nameof(TeleportToHome), () => TeleportToPropertyCore(TaskPropertyShortcut.PropertyType.Home), false);
 
     [EzIPC]
     public bool TeleportToApartment()
-        => IpcFrameworkGate.Get(nameof(TeleportToApartment), () => TeleportToApartmentCore(), false);
+        => IpcFrameworkGate.Get(nameof(TeleportToApartment), () => TeleportToPropertyCore(TaskPropertyShortcut.PropertyType.Apartment), false);
 
-    private bool TeleportToApartmentCore()
+    private bool TeleportToPropertyCore(TaskPropertyShortcut.PropertyType type)
     {
         if(!P.TaskManager.IsBusy)
         {
-            TaskPropertyShortcut.Enqueue(TaskPropertyShortcut.PropertyType.Apartment);
+            TaskPropertyShortcut.Enqueue(type);
             return true;
         }
         return false;
