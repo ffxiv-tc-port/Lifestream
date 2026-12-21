@@ -11,6 +11,7 @@ public unsafe class TeleportService
 
     private readonly TeleportRefusalWatch refusal = new();
     private readonly TeleportStartWatch startWatch = new();
+    private readonly TeleportCastBreakWatch castBreakWatch = new();
 
     /// <remarks>
     /// 只能在框架執行緒呼叫（IPC 由 <c>IpcFrameworkGate</c> 轉派）。
@@ -48,6 +49,7 @@ public unsafe class TeleportService
                 if(watchStart && abortChainWhenRefused && P.TaskManager.IsBusy)
                 {
                     startWatch.Arm(id, sub, Environment.TickCount64);
+                    castBreakWatch.Arm();
                 }
                 if(wait)
                 {
@@ -74,6 +76,7 @@ public unsafe class TeleportService
     internal void Tick()
     {
         if(startWatch.Armed) TickStartWatch();
+        if(castBreakWatch.Armed) TickCastBreakWatch();
         if(!refusal.Armed) return;
         var busy = P.TaskManager.IsBusy;
         var status = 0u;
@@ -129,6 +132,24 @@ public unsafe class TeleportService
         TravelDiag.LogAbort("傳送送出後沒有開始");
         Movement.TravelStop.StopAll("傳送送出後沒有開始", disarmShutdown: false);
         ChatQueue.Red($"[Lifestream] {chat}");
+    }
+
+    /// <summary>
+    /// 看過傳送詠唱、詠唱結束後超過寬限仍沒進轉場＝詠唱被打斷：中止任務鏈並在聊天欄說明。
+    /// 沒有詠唱的路徑（城內乙太之晶）不經過 <see cref="TeleportToAetheryte"/>，不會被武裝。
+    /// </summary>
+    private void TickCastBreakWatch()
+    {
+        var busy = P.TaskManager.IsBusy;
+        var casting = Svc.Condition[ConditionFlag.Casting] || (Player.Available && Player.Object.IsCasting);
+        var transitioning = Svc.Condition[ConditionFlag.BetweenAreas] || Svc.Condition[ConditionFlag.BetweenAreas51] || !IsScreenReady();
+        if(!castBreakWatch.Observe(casting, transitioning, busy, Environment.TickCount64, out var sinceMs)) return;
+        castBreakWatch.Clear();
+        var seconds = $"{sinceMs / 1000.0:F1}";
+        PluginLog.Information($"[Teleport] 傳送詠唱結束已 {seconds} 秒仍沒進入讀取畫面（詠唱被打斷），中止任務鏈。");
+        TravelDiag.LogAbort("傳送詠唱被打斷");
+        Movement.TravelStop.StopAll("傳送詠唱被打斷", disarmShutdown: false);
+        ChatQueue.Red($"[Lifestream] {"Teleport casting was interrupted: no loading screen ?? seconds after it ended. Stopped the remaining steps.".Loc(seconds)}");
     }
 
     /// <summary>詠唱中、轉場中或畫面未就緒，任一成立就算傳送已經開始。</summary>
