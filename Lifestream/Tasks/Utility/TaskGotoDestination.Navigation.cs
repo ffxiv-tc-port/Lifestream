@@ -89,6 +89,17 @@ public static unsafe partial class TaskGotoDestination
             floor = S.Ipc.VnavmeshIPC.PointOnFloor(probe, false, FloorProbeHalfExtentXZWide);
             if(floor != null) PluginLog.Information($"[Goto] 地圖點 XZ({dest.WorldX:F1}, {dest.WorldZ:F1}) 在 {FloorProbeHalfExtentXZ} 米內沒有地板,放寬到 {FloorProbeHalfExtentXZWide} 米後找到。");
         }
+        if(floor == null && Player.Available)
+        {
+            // 兩段半徑都沒有地板：再找 ReachableLandingRadius 內走得到的點；連通索引還在建時先等（照舊的中止延後最多數秒）。
+            var from = Player.Position;
+            if(!WaitReachIndex(ref run.ReachWaitStart)) return false;
+            if(S.Ipc.VnavmeshIPC.TryReachablePointNear(probe, from, ReachableLandingRadius, out var near) && near != null)
+            {
+                floor = near;
+                PluginLog.Information($"[Goto] 地圖點 XZ({dest.WorldX:F1}, {dest.WorldZ:F1}) 在 {FloorProbeHalfExtentXZWide} 米內沒有地板，改用 {ReachableLandingRadius:F0} 米內走得到的 {floor.Value:F1}。");
+            }
+        }
         if(floor == null)
         {
             PluginLog.Information($"[Goto] 地圖點中止：XZ({dest.WorldX:F1}, {dest.WorldZ:F1}) 在 {FloorProbeHalfExtentXZWide} 米內找不到可站的地板（PointOnFloor 兩次都回 null）。");
@@ -144,11 +155,16 @@ public static unsafe partial class TaskGotoDestination
     }
 
     /// <summary>地面路線:自己算路徑、自己跟(Lifestream 的 FollowPath)。</summary>
-    private static void EnqueueGroundNavTo(Vector3 point)
+    private static void EnqueueGroundNavTo(Vector3 destination)
     {
+        long reachWaitStart = 0;
+        // 逾時刻意不中止：等不到連通索引只是照舊走原落點。
+        P.TaskManager.Enqueue(() => WaitReachIndex(ref reachWaitStart), "GotoWaitReachIndex",
+            new(timeLimitMS: ReachIndexWaitMs + 2000, abortOnTimeout: false));
         P.TaskManager.Enqueue(() =>
         {
             var from = Player.Position;
+            var point = PickGroundLanding(destination, from);
             var task = S.Ipc.VnavmeshIPC.Pathfind(from, point, false);
             PluginLog.Information(task == null
                 ? "[Goto] 地面導航：vnavmesh Nav.Pathfind 沒有回傳工作（IPC 呼叫失敗），下一步會以例外中止。"
@@ -168,6 +184,44 @@ public static unsafe partial class TaskGotoDestination
             }, "GotoBuildPath");
             return true;
         }, "GotoNavmeshMaster");
+    }
+
+    /// <summary>走不到時改找附近落點的水平半徑（米），與 vnavmesh /vnav moveflag 相同。</summary>
+    private const float ReachableLandingRadius = 50f;
+    /// <summary>連通索引還在建時，最多等這麼久再決定落點；逾時照舊不檢查。</summary>
+    private const int ReachIndexWaitMs = 3000;
+    /// <summary>判連通時的吸附半邊長（同 vnavmesh moveflag）；探索引好了沒時 Y 放寬到 vnavmesh 起點吸附的 32 米，人在空中也探得到。</summary>
+    private const float ReachSnapHalfXZ = 5f, ReachSnapHalfY = 5f, ReachProbeHalfY = 32f;
+
+    /// <summary>回 true＝可以挑落點了：連通索引好了、vnavmesh 沒有新端點、人不在，或等滿 <see cref="ReachIndexWaitMs"/>。</summary>
+    private static bool WaitReachIndex(ref long start)
+    {
+        if(!Player.Available) return true;
+        var pos = Player.Position;
+        if(!S.Ipc.VnavmeshIPC.TryIsConnected(pos, pos, ReachSnapHalfXZ, ReachProbeHalfY, out var probe) || probe != -1) return true;
+        if(start == 0) start = Environment.TickCount64;
+        var waited = Environment.TickCount64 - start;
+        if(waited < ReachIndexWaitMs) return false;
+        PluginLog.Information($"[Goto] 等了 {waited}ms vnavmesh 連通索引仍沒好（或目前位置吸附不到網格），落點照舊不檢查走不走得到。");
+        return true;
+    }
+
+    /// <summary>
+    /// 地面最後一段的終點：原落點走得到、判斷不了、或 vnavmesh 沒有新端點＝照舊；
+    /// 確定走不到（屋頂、斷崖上方）才改走 <see cref="ReachableLandingRadius"/> 內走得到、離原落點最近的點；都沒有照舊並提示。
+    /// 飛行路線不經過這裡。
+    /// </summary>
+    private static Vector3 PickGroundLanding(Vector3 point, Vector3 from)
+    {
+        if(!S.Ipc.VnavmeshIPC.TryIsConnected(from, point, ReachSnapHalfXZ, ReachSnapHalfY, out var connected) || connected != 0) return point;
+        if(S.Ipc.VnavmeshIPC.TryReachablePointNear(point, from, ReachableLandingRadius, out var near) && near is { } reachable)
+        {
+            PluginLog.Information($"[Goto] 地面導航：落點 {point:F1} 從目前位置走不到，改走到附近走得到的 {reachable:F1}（離原落點水平 {DistanceXZ(reachable, point):F1} 米）。");
+            return reachable;
+        }
+        PluginLog.Information($"[Goto] 地面導航：落點 {point:F1} 從目前位置走不到，{ReachableLandingRadius:F0} 米內也沒有走得到的位置，照舊朝原落點走。");
+        ChatQueue.Green($"[Lifestream] {"Nothing near the destination can be reached on foot from here - walking toward it anyway; you may stop short.".Loc()}");
+        return point;
     }
 
     /// <summary>只寫 log，不改變流程：尋路失敗時後面的 task.Result 照樣擲例外中止。</summary>

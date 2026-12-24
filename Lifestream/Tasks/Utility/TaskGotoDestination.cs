@@ -367,6 +367,7 @@ public static unsafe partial class TaskGotoDestination
         public bool Zoned;
         public bool SawNavNotReady;
         public long FreshGateStart;
+        public long ReachWaitStart;
     }
 
     /// <summary>離目標還有這麼遠卻「已經沒在走」,才算飛行路線失敗(不然一兩點的短路徑會被誤判)。</summary>
