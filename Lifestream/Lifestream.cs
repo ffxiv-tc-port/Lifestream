@@ -721,13 +721,10 @@ public unsafe class Lifestream : IDalamudPlugin
         MonitorChatInput();
         if(!Svc.ClientState.IsLoggedIn)
         {
-            // 明給窗名：不帶名字的多載每次呼叫都用 Split 從型別名切出窗名（登出時每幀 32 B）。
-            if(TryGetAddonMaster<AddonMaster._CharaSelectListMenu>("_CharaSelectListMenu", out var m) && m.IsAddonReady)
+            // 不經 AddonMaster：它的 Characters 每次都 new 清單與包裝物件，選角畫面每幀要付約 2～3 KB。
+            if(TryGetAddonByName<AtkUnitBase>("_CharaSelectListMenu", out var charaSelect) && IsAddonReady(charaSelect))
             {
-                foreach(var chara in m.Characters)
-                {
-                    Config.CharaMap[chara.Entry->ContentId] = $"{chara.Name}@{ExcelWorldHelper.GetName(chara.HomeWorld)}";
-                }
+                CharaMapLobbySync.Tick(Config.CharaMap);
             }
         }
         // 🔴 「Trade 存在就每幀送 -1」會從 addon 剛配置到按下取消後正在關閉的每一幀都再送;
